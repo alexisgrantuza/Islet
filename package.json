@@ -1,0 +1,33 @@
+{
+  "name": "islet",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Agentic, gamified productivity companion that lives in a pill at the top of your screen.",
+  "type": "module",
+  "workspaces": [
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "dev": "npm run dev -w @islet/ui",
+    "dev:server": "npm run dev -w @islet/server",
+    "start": "npm run build -w @islet/ui && npm run build -w @islet/server && node packages/server/dist/cli.mjs",
+    "desktop": "npm run dev -w @islet/desktop",
+    "build": "npm run build -w @islet/ui && npm run build -w @islet/server && npm run build -w @islet/desktop",
+    "typecheck": "tsc -p packages/core && tsc -p packages/server && tsc -p packages/ui && tsc -p packages/desktop",
+    "test": "vitest run",
+    "e2e:demo": "npm run build -w @islet/ui && node e2e/shots.mjs",
+    "e2e:server": "npm run build -w @islet/ui && tsx e2e/server-flow.ts",
+    "e2e:desktop": "npm run build && tsx e2e/desktop.ts",
+    "build:demo": "node scripts/build-demo.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^22.19.0",
+    "playwright": "^1.56.1",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vitest": "^5.0.3"
+  }
+}

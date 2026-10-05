@@ -1,0 +1,12 @@
+node_modules/
+dist/
+coverage/
+.env
+.env.*
+*.log
+.DS_Store
+.islet/
+e2e/out/
+packages/ui/dist/
+dist-demo/
+islet-mvp.zip

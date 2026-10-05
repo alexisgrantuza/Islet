@@ -1,0 +1,146 @@
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import type { ConfigPatch, ConfigSource, ConfigStatus } from '@islet/core';
+
+export const DEFAULT_MODEL = 'claude-opus-5-5';
+
+interface StoredConfig {
+  anthropicApiKey?: string;
+  githubToken?: string;
+  icalUrl?: string;
+  model?: string;
+}
+
+type Env = Record<string, string | undefined>;
+
+export class ConfigError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'ConfigError';
+  }
+}
+
+const RULES = {
+  anthropicApiKey: { pattern: /^\S{16,300}$/, message: 'That does not look like an Anthropic API key.' },
+  githubToken: { pattern: /^\S{8,300}$/, message: 'That does not look like a GitHub access token.' },
+  model: { pattern: /^claude-[a-z0-9.-]{3,60}$/, message: 'Model names look like claude-opus-5-5.' },
+} as const;
+
+/** Calendar feeds are fetched by this service, so only plain https addresses are accepted. */
+export function normalizeIcalUrl(raw: string): string {
+  const value = raw.trim().replace(/^webcal:\/\//i, 'https://');
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new ConfigError('That is not a valid web address.');
+  }
+  if (url.protocol !== 'https:' || value.length > 2000) throw new ConfigError('The calendar address must start with https:// (or webcal://).');
+  return url.toString();
+}
+
+/**
+ * Connection secrets. Values saved in the app win over environment variables, and the file is only
+ * readable by the current user. Nothing here is ever sent to the UI except whether a value is set.
+ */
+export class ConfigStore {
+  private stored: StoredConfig = {};
+
+  constructor(
+    readonly dir: string,
+    private readonly env: Env = process.env,
+  ) {}
+
+  get file(): string {
+    return join(this.dir, 'config.json');
+  }
+
+  async load(): Promise<void> {
+    try {
+      const parsed: unknown = JSON.parse(await readFile(this.file, 'utf8'));
+      if (parsed && typeof parsed === 'object') {
+        const p = parsed as Record<string, unknown>;
+        const pick = (key: keyof StoredConfig) => (typeof p[key] === 'string' && p[key] ? (p[key] as string) : undefined);
+        this.stored = {
+          anthropicApiKey: pick('anthropicApiKey'),
+          githubToken: pick('githubToken'),
+          icalUrl: pick('icalUrl'),
+          model: pick('model'),
+        };
+      }
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT' && !(error instanceof SyntaxError)) throw error;
+    }
+  }
+
+  anthropicApiKey(): string | undefined {
+    return this.stored.anthropicApiKey ?? (this.env.ANTHROPIC_API_KEY || undefined);
+  }
+
+  githubToken(): string | undefined {
+    return this.stored.githubToken ?? (this.env.ISLET_GITHUB_TOKEN || undefined);
+  }
+
+  icalUrl(): string | undefined {
+    return this.stored.icalUrl ?? (this.env.ISLET_ICAL_URL || undefined);
+  }
+
+  model(): string {
+    return this.stored.model ?? (this.env.ISLET_MODEL || undefined) ?? DEFAULT_MODEL;
+  }
+
+  private source(key: keyof StoredConfig, envName: string): ConfigSource {
+    if (this.stored[key]) return 'file';
+    return this.env[envName] ? 'env' : null;
+  }
+
+  status(extra: { githubLogin?: string; errors?: { anthropic?: string; github?: string; calendar?: string } } = {}): ConfigStatus {
+    const { errors = {} } = extra;
+    return {
+      anthropic: {
+        configured: Boolean(this.anthropicApiKey()),
+        source: this.source('anthropicApiKey', 'ANTHROPIC_API_KEY'),
+        model: this.model(),
+        ...(errors.anthropic ? { lastError: errors.anthropic } : {}),
+      },
+      github: {
+        configured: Boolean(this.githubToken()),
+        source: this.source('githubToken', 'ISLET_GITHUB_TOKEN'),
+        ...(extra.githubLogin ? { login: extra.githubLogin } : {}),
+        ...(errors.github ? { lastError: errors.github } : {}),
+      },
+      calendar: {
+        configured: Boolean(this.icalUrl()),
+        source: this.source('icalUrl', 'ISLET_ICAL_URL'),
+        ...(errors.calendar ? { lastError: errors.calendar } : {}),
+      },
+      dataDir: this.dir,
+    };
+  }
+
+  async update(patch: ConfigPatch): Promise<void> {
+    const next: StoredConfig = { ...this.stored };
+    const apply = (key: keyof StoredConfig, value: string | null | undefined, check: (v: string) => string) => {
+      if (value === undefined) return;
+      if (value === null || value.trim() === '') delete next[key];
+      else next[key] = check(value.trim());
+    };
+    const validate = (rule: keyof typeof RULES) => (v: string) => {
+      if (!RULES[rule].pattern.test(v)) throw new ConfigError(RULES[rule].message);
+      return v;
+    };
+    apply('anthropicApiKey', patch.anthropicApiKey, validate('anthropicApiKey'));
+    apply('githubToken', patch.githubToken, validate('githubToken'));
+    apply('icalUrl', patch.icalUrl, normalizeIcalUrl);
+    apply('model', patch.model, validate('model'));
+    this.stored = next;
+    await this.persist();
+  }
+
+  private async persist(): Promise<void> {
+    await mkdir(this.dir, { recursive: true, mode: 0o700 });
+    const tmp = `${this.file}.tmp`;
+    await writeFile(tmp, `${JSON.stringify(this.stored, null, 2)}\n`, { mode: 0o600 });
+    await rename(tmp, this.file);
+  }
+}

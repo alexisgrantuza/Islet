@@ -1,0 +1,159 @@
+/* The mascot is one SVG; the mood attribute on the wrapper decides which face parts and effects are shown. */
+.mascot {
+  --size: 48px;
+  --aura: transparent;
+  display: block;
+  position: relative;
+  flex: none;
+  width: var(--size);
+  height: calc(var(--size) * 1.15);
+}
+.mascot svg {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.mascot::before {
+  content: '';
+  position: absolute;
+  inset: -28%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, var(--aura), transparent 72%);
+  opacity: 0;
+  transition: opacity 0.4s ease;
+  pointer-events: none;
+}
+.mascot[data-mood='idle']::before { --aura: rgba(94, 234, 212, 0.28); opacity: 1; }
+.mascot[data-mood='thinking']::before { --aura: rgba(167, 139, 250, 0.5); opacity: 1; }
+.mascot[data-mood='chatty']::before { --aura: rgba(56, 189, 248, 0.42); opacity: 1; }
+.mascot[data-mood='celebrating']::before { --aura: rgba(251, 191, 36, 0.6); opacity: 1; animation: aura-pulse 1.1s ease-in-out infinite; }
+.mascot[data-mood='alert']::before { --aura: rgba(248, 113, 113, 0.55); opacity: 1; animation: aura-pulse 0.8s ease-in-out infinite; }
+.mascot[data-mood='sleeping']::before { --aura: rgba(129, 140, 248, 0.2); opacity: 1; }
+.mascot[data-stage='4']::before { inset: -40%; }
+
+/* ---- which parts are visible per mood ---- */
+.m-eyes, .m-mouth, .fx { display: none; }
+.mascot[data-mood='idle'] :is(.eyes-open, .mouth-smile),
+.mascot[data-mood='thinking'] :is(.eyes-open, .mouth-o),
+.mascot[data-mood='chatty'] :is(.eyes-open, .mouth-talk),
+.mascot[data-mood='celebrating'] :is(.eyes-happy, .mouth-grin),
+.mascot[data-mood='alert'] :is(.eyes-wide, .mouth-worry),
+.mascot[data-mood='sleeping'] :is(.eyes-closed, .mouth-sleep),
+.mascot[data-mood='thinking'] .fx-thinking,
+.mascot[data-mood='celebrating'] .fx-celebrate,
+.mascot[data-mood='alert'] .fx-alert,
+.mascot[data-mood='sleeping'] .fx-sleep {
+  display: inline;
+}
+.mascot[data-calm='true'] .fx-celebrate { display: none; }
+
+/* ---- shared building blocks ---- */
+.m-body { transform-box: fill-box; transform-origin: 50% 100%; }
+.m-eye { transform-box: fill-box; transform-origin: 50% 50%; }
+.m-shadow { transform-box: fill-box; transform-origin: 50% 50%; }
+.m-arm { transform-box: fill-box; transform-origin: 50% 12%; transition: transform 0.25s cubic-bezier(0.3, 1.4, 0.5, 1); }
+.m-arm-l { transform: rotate(14deg); }
+.m-arm-r { transform: rotate(-14deg); }
+.m-cape { transform-box: fill-box; transform-origin: 50% 0%; animation: cape 4s ease-in-out infinite; }
+.m-talk { transform-box: fill-box; transform-origin: 50% 50%; }
+.m-pupil { transform-box: fill-box; transform-origin: 50% 50%; }
+.m-sprout { transform-box: fill-box; transform-origin: 50% 100%; animation: sprout 3.6s ease-in-out infinite; }
+/* Sparkles sit at the origin of their own translated group, so the default pivot is already their centre. */
+.a-badge, .a-sweat, .zz, .t-dot {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+}
+
+/* ---- idle: breathing, blinking, a glance now and then ---- */
+.m-body { animation: breathe 3.8s ease-in-out infinite; }
+.m-eye { animation: blink 5.4s infinite; }
+.mascot[data-mood='idle'] .eyes-open { animation: glance 9s ease-in-out infinite; }
+
+/* ---- thinking: eyes up and to the side, gentle sway, bouncing dots ---- */
+.mascot[data-mood='thinking'] .m-body { animation: sway 1.8s ease-in-out infinite; }
+.mascot[data-mood='thinking'] .eyes-open { transform: translate(3px, -4px); }
+.t-dot { animation: dot 1.1s ease-in-out infinite; }
+.t-dot-2 { animation-delay: 0.16s; }
+.t-dot-3 { animation-delay: 0.32s; }
+
+/* ---- celebrating: jump with squash and stretch, arms up, sparkles ---- */
+.mascot[data-mood='celebrating'] .m-body { animation: jump 0.82s cubic-bezier(0.3, 0.7, 0.4, 1) 3; }
+.mascot[data-mood='celebrating'] .m-shadow { animation: shadow-jump 0.82s cubic-bezier(0.3, 0.7, 0.4, 1) 3; }
+.mascot[data-mood='celebrating'] .m-arm-l { transform: rotate(142deg); animation: wave-l 0.41s ease-in-out infinite alternate; }
+.mascot[data-mood='celebrating'] .m-arm-r { transform: rotate(-142deg); animation: wave-r 0.41s ease-in-out infinite alternate; }
+.sp { animation: sparkle 1.3s ease-in-out infinite; }
+.sp-2 { animation-delay: 0.2s; }
+.sp-3 { animation-delay: 0.45s; }
+.sp-4 { animation-delay: 0.65s; }
+.sp-5 { animation-delay: 0.85s; }
+.sp-6 { animation-delay: 1.05s; }
+.mascot[data-calm='true'][data-mood='celebrating'] .m-body { animation: nod 1.2s ease-in-out 2; }
+.mascot[data-calm='true'][data-mood='celebrating'] .m-arm-l { transform: rotate(14deg); animation: none; }
+.mascot[data-calm='true'][data-mood='celebrating'] .m-arm-r { transform: rotate(-14deg); animation: none; }
+
+/* ---- alert: a quick shake every couple of seconds, wide eyes, pulsing badge ---- */
+.mascot[data-mood='alert'] .m-body { animation: shake 1.6s ease-in-out infinite; }
+.mascot[data-mood='alert'] .m-pupil { animation: dart 1.6s ease-in-out infinite; }
+.a-badge { animation: badge 0.9s cubic-bezier(0.3, 1.6, 0.5, 1) infinite alternate; }
+.a-sweat { animation: sweat 1.8s ease-in infinite; }
+.mascot[data-calm='true'][data-mood='alert'] .m-body { animation: breathe 2.4s ease-in-out infinite; }
+
+/* ---- sleeping: slow breathing, dimmed, floating z's ---- */
+.mascot[data-mood='sleeping'] .m-body { animation: sleep-breathe 5.2s ease-in-out infinite; filter: saturate(0.65) brightness(0.82); }
+.mascot[data-mood='sleeping'] .m-eye { animation: none; }
+.zz { animation: float-z 3.2s ease-in-out infinite; opacity: 0; }
+.zz-2 { animation-delay: 1s; }
+.zz-3 { animation-delay: 2s; }
+
+/* ---- chatty: talks while a message is up ---- */
+.mascot[data-mood='chatty'] .m-body { animation: bob 0.9s ease-in-out infinite; }
+.mascot[data-mood='chatty'] .m-talk { animation: talk 0.34s ease-in-out infinite alternate; }
+
+/* ---- legend stage ---- */
+.tw { animation: twinkle 2.2s ease-in-out infinite; }
+.tw-2 { animation-delay: 1.1s; }
+
+@keyframes breathe { 0%, 100% { transform: scale(1, 1); } 50% { transform: scale(1.025, 0.972); } }
+@keyframes sleep-breathe { 0%, 100% { transform: scale(1, 1) rotate(2deg); } 50% { transform: scale(1.03, 0.96) rotate(2deg); } }
+@keyframes blink { 0%, 93%, 100% { transform: scaleY(1); } 96% { transform: scaleY(0.08); } }
+@keyframes glance { 0%, 38%, 62%, 100% { transform: translate(0, 0); } 44%, 56% { transform: translate(2.6px, -0.6px); } }
+@keyframes sway { 0%, 100% { transform: rotate(-3deg); } 50% { transform: rotate(3deg); } }
+@keyframes dot { 0%, 60%, 100% { transform: translateY(0); opacity: 0.55; } 30% { transform: translateY(-3.6px); opacity: 1; } }
+@keyframes jump {
+  0% { transform: scale(1.1, 0.9); }
+  18% { transform: scale(1.1, 0.9); }
+  42% { transform: translateY(-17px) scale(0.93, 1.1); }
+  66% { transform: translateY(0) scale(1.12, 0.88); }
+  82% { transform: translateY(-4px) scale(0.98, 1.03); }
+  100% { transform: scale(1, 1); }
+}
+@keyframes shadow-jump { 0%, 18%, 66%, 100% { transform: scale(1); opacity: 0.3; } 42% { transform: scale(0.65); opacity: 0.14; } }
+@keyframes wave-l { from { transform: rotate(150deg); } to { transform: rotate(126deg); } }
+@keyframes wave-r { from { transform: rotate(-150deg); } to { transform: rotate(-126deg); } }
+@keyframes nod { 0%, 100% { transform: translateY(0); } 40% { transform: translateY(3px) scale(1.02, 0.98); } }
+@keyframes sparkle { 0%, 100% { transform: scale(0) rotate(0deg); opacity: 0; } 40% { transform: scale(1.15) rotate(45deg); opacity: 1; } 70% { transform: scale(0.8) rotate(90deg); opacity: 0.9; } }
+@keyframes shake {
+  0%, 38%, 100% { transform: translateX(0) rotate(0deg); }
+  4%, 12%, 20%, 28% { transform: translateX(-2.2px) rotate(-1.4deg); }
+  8%, 16%, 24%, 32% { transform: translateX(2.2px) rotate(1.4deg); }
+}
+@keyframes dart { 0%, 40%, 100% { transform: translateX(0); } 8%, 24% { transform: translateX(-2px); } 16%, 32% { transform: translateX(2px); } }
+@keyframes badge { from { transform: scale(0.86); } to { transform: scale(1.1); } }
+@keyframes sweat { 0% { transform: translateY(-3px); opacity: 0; } 25% { opacity: 1; } 80% { transform: translateY(16px); opacity: 0.9; } 100% { transform: translateY(20px); opacity: 0; } }
+@keyframes float-z { 0% { transform: translate(0, 6px) scale(0.7); opacity: 0; } 25% { opacity: 1; } 100% { transform: translate(8px, -10px) scale(1.15); opacity: 0; } }
+@keyframes bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-2.2px); } }
+@keyframes talk { from { transform: scaleY(0.28) scaleX(0.9); } to { transform: scaleY(1) scaleX(1.05); } }
+@keyframes cape { 0%, 100% { transform: skewX(0deg); } 50% { transform: skewX(-2.6deg); } }
+@keyframes sprout { 0%, 100% { transform: rotate(-2deg); } 50% { transform: rotate(3deg); } }
+@keyframes twinkle { 0%, 100% { transform: scale(0.2); opacity: 0.1; } 50% { transform: scale(1); opacity: 1; } }
+@keyframes aura-pulse { 0%, 100% { transform: scale(0.92); } 50% { transform: scale(1.08); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .mascot *, .mascot::before { animation: none !important; transition: none !important; }
+  .zz { opacity: 0.8; }
+  .sp { transform: scale(1); opacity: 1; }
+  .mascot[data-mood='celebrating'] .m-arm-l { transform: rotate(140deg); }
+  .mascot[data-mood='celebrating'] .m-arm-r { transform: rotate(-140deg); }
+}

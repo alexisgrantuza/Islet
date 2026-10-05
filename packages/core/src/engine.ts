@@ -1,0 +1,734 @@
+import { quickTaskFromText } from './agent/heuristic';
+import { MAX_NOTE_CHARS } from './agent/types';
+import type { Agent, ExtractedTask, ExtractionResult, MatchResult } from './agent/types';
+import { eventLabel, sourceLabel } from './events';
+import {
+  activeStreak,
+  advanceStreak,
+  isStreakMilestone,
+  levelForXp,
+  levelProgress,
+  mascotStage,
+  STAGE_UNLOCKS,
+  streakAtRisk,
+  xpForCompletion,
+} from './gamification';
+import * as copy from './notifications';
+import type { NotificationDraft, Voice } from './notifications';
+import { createInitialState, hydrateState } from './storage';
+import type { Storage } from './storage';
+import {
+  dayKey,
+  dueHasTime,
+  dueToEpoch,
+  formatDue,
+  isValidDue,
+  isValidTimeZone,
+  localParts,
+} from './time';
+import type {
+  ActionId,
+  ActivityItem,
+  AppState,
+  CompletedBy,
+  CompletionProposal,
+  Effort,
+  EngineEvent,
+  ExternalEvent,
+  IntegrationStatus,
+  IslandNotification,
+  Note,
+  Priority,
+  Runtime,
+  Settings,
+  Snapshot,
+  Task,
+} from './types';
+
+export class EngineError extends Error {
+  constructor(
+    readonly code: 'empty-note' | 'note-too-long' | 'not-found' | 'invalid',
+    message: string,
+  ) {
+    super(message);
+    this.name = 'EngineError';
+  }
+}
+
+export interface EngineDeps {
+  storage: Storage;
+  agent: Agent;
+  clock?: () => Date;
+  rng?: () => number;
+  timezone?: string;
+  onError?: (error: unknown) => void;
+}
+
+export interface NewTaskInput {
+  title: string;
+  details?: string;
+  due?: string;
+  effort?: Effort;
+  priority?: Priority;
+  /** Read dates, effort and priority out of the title text ("Call Dana tomorrow 3pm"). */
+  parse?: boolean;
+}
+
+export interface TaskPatch {
+  title?: string;
+  details?: string | null;
+  due?: string | null;
+  effort?: Effort;
+  priority?: Priority;
+}
+
+export interface CompletionOptions {
+  by?: CompletedBy;
+  eventId?: string;
+  eventLabel?: string;
+  quiet?: boolean;
+}
+
+export interface CompletionResult {
+  task: Task;
+  xp: number;
+  levelBefore: number;
+  levelAfter: number;
+}
+
+const MAX_ACTIVITY = 200;
+const MAX_NOTES = 200;
+const MAX_FINISHED_TASKS = 300;
+const MAX_PROCESSED_EVENTS = 1000;
+const MAX_RECENT_NOTIFICATIONS = 60;
+const MAX_TITLE = 200;
+const DEADLINE_WINDOW_MS = 60 * 60_000;
+const OVERDUE_GRACE_MS = 24 * 60 * 60_000;
+const PROPOSAL_TTL_MS = 3 * 24 * 60 * 60_000;
+const DEGRADED_REPEAT_MS = 30 * 60_000;
+const BATCH_QUIET_AFTER = 2;
+
+function detectTimezone(): string {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+  } catch {
+    return 'UTC';
+  }
+}
+
+function deriveTitle(text: string, fileName?: string): string {
+  if (fileName) return fileName.replace(/\.[^.]+$/, '').slice(0, 80);
+  const first = text.split('\n').map((l) => l.replace(/^[#>*\s-]+/, '').trim()).find(Boolean) ?? 'Untitled note';
+  return first.length > 60 ? `${first.slice(0, 59).trimEnd()}…` : first;
+}
+
+function cleanTitle(title: string): string {
+  const t = title.replace(/\s+/g, ' ').trim();
+  if (!t) throw new EngineError('invalid', 'A task needs a title.');
+  return t.length > MAX_TITLE ? `${t.slice(0, MAX_TITLE - 1).trimEnd()}…` : t;
+}
+
+export class Engine {
+  private state: AppState;
+  private runtime: Runtime = { agentBusy: false, agentMode: 'offline', heldCount: 0 };
+  private busy = 0;
+  private heldCompleted = 0;
+  private seq = 0;
+  private rev = 0;
+  private emittedDay = '';
+  private readonly listeners = new Set<(event: EngineEvent) => void>();
+  private readonly recent = new Map<string, IslandNotification>();
+  private writes: Promise<void> = Promise.resolve();
+  private readonly now: () => Date;
+  private readonly rng: () => number;
+
+  constructor(private readonly deps: EngineDeps) {
+    this.now = deps.clock ?? (() => new Date());
+    this.rng = deps.rng ?? Math.random;
+    this.state = createInitialState(deps.timezone ?? detectTimezone());
+    this.runtime.agentMode = deps.agent.name;
+  }
+
+  async init(): Promise<void> {
+    const stored = await this.deps.storage.load();
+    const tz = this.deps.timezone ?? detectTimezone();
+    this.state = stored && stored.version === 1 ? hydrateState(stored, tz) : createInitialState(tz);
+    // The computer's own time zone wins on every start, so a trip does not leave day boundaries in the old one.
+    this.state.settings.timezone = isValidTimeZone(tz) ? tz : 'UTC';
+    this.runtime.agentMode = this.deps.agent.name;
+    this.emit();
+  }
+
+  subscribe(listener: (event: EngineEvent) => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  snapshot(): Snapshot {
+    const { settings, progress } = this.state;
+    const today = dayKey(this.now(), settings.timezone);
+    const lp = levelProgress(progress.xp);
+    return structuredClone({
+      rev: this.rev,
+      state: this.state,
+      runtime: this.runtime,
+      derived: {
+        today,
+        level: lp.level,
+        levelProgress: lp,
+        stage: mascotStage(lp.level),
+        streakDays: activeStreak(progress.streak, today),
+        streakAtRisk: streakAtRisk(progress.streak, today),
+      },
+    });
+  }
+
+  /** Resolves once every queued write has reached storage. */
+  flush(): Promise<void> {
+    return this.writes;
+  }
+
+  // ---- notes and tasks ----------------------------------------------------
+
+  async addNote(input: { title?: string; text: string; source?: 'paste' | 'file'; fileName?: string }) {
+    const text = input.text.replace(/\0/g, '').trim();
+    if (!text) throw new EngineError('empty-note', 'The note is empty.');
+    if (text.length > MAX_NOTE_CHARS) {
+      throw new EngineError('note-too-long', `Notes are limited to ${MAX_NOTE_CHARS.toLocaleString('en-US')} characters. Split it into parts.`);
+    }
+    const title = (input.title?.trim() || deriveTitle(text, input.fileName)).slice(0, 80);
+    const { timezone } = this.state.settings;
+
+    this.beginWork(`Reading “${title}”`);
+    let result: ExtractionResult;
+    try {
+      result = await this.deps.agent.extractTasks({
+        title,
+        text,
+        openTasks: this.openTasks().map((t) => ({ id: t.id, title: t.title })),
+        now: this.now(),
+        timezone,
+      });
+    } catch (error) {
+      this.endWork();
+      this.notify(copy.info("I couldn't read that note. Try again in a moment.", 'alert'));
+      throw error;
+    }
+    this.runtime.agentMode = result.agent;
+
+    const created: Task[] = [];
+    let duplicates = 0;
+    const openIds = new Set(this.openTasks().map((t) => t.id));
+    const noteId = this.id('note');
+    for (const ex of result.tasks) {
+      if (ex.duplicateOf && openIds.has(ex.duplicateOf)) {
+        duplicates++;
+        continue;
+      }
+      const task = this.buildTask(ex, 'note', noteId);
+      if (task) created.push(task);
+    }
+    this.state.tasks.push(...created);
+
+    const note: Note = {
+      id: noteId,
+      title,
+      preview: text.slice(0, 400),
+      chars: text.length,
+      createdAt: this.iso(),
+      source: input.source ?? 'paste',
+      ...(input.fileName ? { fileName: input.fileName } : {}),
+      taskIds: created.map((t) => t.id),
+      ...(result.summary ? { summary: result.summary } : {}),
+      agent: result.agent,
+    };
+    this.state.notes.unshift(note);
+    this.state.notes.length = Math.min(this.state.notes.length, MAX_NOTES);
+
+    const soonest = created
+      .filter((t): t is Task & { due: string } => t.due !== undefined)
+      .sort((a, b) => dueToEpoch(a.due, timezone) - dueToEpoch(b.due, timezone))[0];
+    this.endWork();
+    this.notify(
+      copy.tasksExtracted(this.voice(), {
+        noteTitle: title,
+        count: created.length,
+        duplicates,
+        ...(soonest ? { soonest: { title: soonest.title, dueLabel: this.dueLabelInline(soonest.due) } } : {}),
+        ...(result.summary ? { agentSummary: result.summary } : {}),
+      }),
+      { activity: { kind: 'note', text: `Read “${title}”: ${created.length} task${created.length === 1 ? '' : 's'} found`, ...(duplicates ? { detail: `${duplicates} duplicate${duplicates === 1 ? '' : 's'} skipped` } : {}) } },
+    );
+    this.commit();
+    return { note, tasks: created };
+  }
+
+  addTask(input: NewTaskInput): Task {
+    let extracted: ExtractedTask | undefined;
+    if (input.parse) extracted = quickTaskFromText(input.title, this.now(), this.state.settings.timezone);
+    const task = this.buildTask(
+      {
+        title: extracted?.title ?? input.title,
+        ...((input.details ?? extracted?.details) ? { details: input.details ?? extracted?.details } : {}),
+        ...((input.due ?? extracted?.due) ? { due: input.due ?? extracted?.due } : {}),
+        effort: input.effort ?? extracted?.effort ?? 'M',
+        priority: input.priority ?? extracted?.priority ?? 'normal',
+        links: extracted?.links ?? [],
+      },
+      'manual',
+    );
+    if (!task) throw new EngineError('invalid', 'A task needs a title.');
+    this.state.tasks.push(task);
+    this.log('task', `Added “${task.title}”`);
+    this.commit();
+    return task;
+  }
+
+  updateTask(id: string, patch: TaskPatch): Task {
+    const task = this.requireOpen(id);
+    if (patch.title !== undefined) task.title = cleanTitle(patch.title);
+    if (patch.details !== undefined) {
+      if (patch.details === null || !patch.details.trim()) delete task.details;
+      else task.details = patch.details.trim();
+    }
+    if (patch.due !== undefined) {
+      if (patch.due === null || patch.due === '') {
+        delete task.due;
+      } else if (isValidDue(patch.due)) {
+        task.due = patch.due;
+      } else {
+        throw new EngineError('invalid', 'Dates look like 2026-10-12 or 2026-10-12T15:00.');
+      }
+      delete task.dueAlertedAt;
+      delete task.overdueAlertedAt;
+    }
+    if (patch.effort) task.effort = patch.effort;
+    if (patch.priority) task.priority = patch.priority;
+    this.commit();
+    return task;
+  }
+
+  dismissTask(id: string): void {
+    const task = this.requireOpen(id);
+    task.status = 'dismissed';
+    this.log('task', `Dismissed “${task.title}”`);
+    this.commit();
+  }
+
+  completeTask(id: string, options: CompletionOptions = {}): CompletionResult {
+    const task = this.requireOpen(id);
+    const result = this.applyCompletion(task, options);
+    if (!options.quiet) this.notify(this.completionDraft(result, options));
+    this.commit();
+    return result;
+  }
+
+  /** Undoes a completion: gives the XP back and restores the streak when it was the latest one. */
+  reopenTask(id: string): Task {
+    const task = this.state.tasks.find((t) => t.id === id);
+    if (!task) throw new EngineError('not-found', 'That task no longer exists.');
+    if (task.status === 'open') return task;
+    const completion = task.completion;
+    if (task.status === 'done' && completion) {
+      const progress = this.state.progress;
+      progress.xp = Math.max(0, progress.xp - completion.xp);
+      progress.totalCompleted = Math.max(0, progress.totalCompleted - 1);
+      const isLatest = this.state.tasks.every((t) => t === task || !t.completion || t.completion.at <= completion.at);
+      if (isLatest) progress.streak = completion.streakBefore;
+    }
+    task.status = 'open';
+    delete task.completion;
+    this.log('task', `Reopened “${task.title}”`);
+    this.commit();
+    return task;
+  }
+
+  // ---- integrations -------------------------------------------------------
+
+  async ingestEvents(events: ExternalEvent[]): Promise<void> {
+    const processed = new Set(this.state.processedEventIds);
+    const fresh = [...new Map(events.map((e) => [e.id, e])).values()].filter((e) => !processed.has(e.id));
+    if (fresh.length === 0) return;
+
+    const markProcessed = () => {
+      this.state.processedEventIds.push(...fresh.map((e) => e.id));
+      this.state.processedEventIds = this.state.processedEventIds.slice(-MAX_PROCESSED_EVENTS);
+    };
+
+    const open = this.openTasks();
+    if (open.length === 0) {
+      markProcessed();
+      this.commit();
+      return;
+    }
+
+    this.beginWork(`Checking ${fresh.length} update${fresh.length === 1 ? '' : 's'}`);
+    let result: MatchResult;
+    try {
+      result = await this.deps.agent.matchCompletions({
+        events: fresh,
+        openTasks: open.map(({ id, title, details, links, due }) => ({ id, title, links, ...(details ? { details } : {}), ...(due ? { due } : {}) })),
+        now: this.now(),
+        timezone: this.state.settings.timezone,
+      });
+    } catch (error) {
+      this.endWork();
+      this.deps.onError?.(error);
+      return;
+    }
+    this.runtime.agentMode = result.agent;
+    this.endWork();
+
+    const { autoCompleteAt, askAt } = this.state.settings;
+    const eventsById = new Map(fresh.map((e) => [e.id, e]));
+    const usedTasks = new Set<string>();
+    const usedEvents = new Set<string>();
+    const ranked = result.matches
+      .map((m) => ({ ...m, confidence: Math.min(1, Math.max(0, m.confidence)) }))
+      .filter((m) => eventsById.has(m.eventId))
+      .sort((a, b) => b.confidence - a.confidence);
+
+    let autoCount = 0;
+    let autoXp = 0;
+    let lastSource: ExternalEvent['source'] = fresh[0]!.source;
+    for (const m of ranked) {
+      const event = eventsById.get(m.eventId)!;
+      const task = this.openTasks().find((t) => t.id === m.taskId);
+      if (!task || usedTasks.has(task.id) || usedEvents.has(event.id) || m.confidence < askAt) continue;
+      usedTasks.add(task.id);
+      usedEvents.add(event.id);
+      const label = eventLabel(event);
+      const pct = `${Math.round(m.confidence * 100)}% sure`;
+
+      if (m.confidence >= autoCompleteAt) {
+        autoCount++;
+        lastSource = event.source;
+        const opts: CompletionOptions = { by: 'integration', eventId: event.id, eventLabel: label };
+        const done = this.applyCompletion(task, opts, `${label} · ${m.rationale} (${pct})`);
+        autoXp += done.xp;
+        if (autoCount <= BATCH_QUIET_AFTER) this.notify(this.completionDraft(done, opts));
+      } else {
+        const proposal: CompletionProposal = {
+          id: this.id('prop'),
+          taskId: task.id,
+          event,
+          confidence: m.confidence,
+          rationale: m.rationale,
+          createdAt: this.iso(),
+          status: 'pending',
+        };
+        this.state.proposals.unshift(proposal);
+        this.notify(copy.completionProposal(this.voice(), { proposalId: proposal.id, taskId: task.id, title: task.title, eventLabel: label }), {
+          activity: { kind: 'completion-proposal', text: `${label}: is “${task.title}” done?`, detail: `${m.rationale} (${pct})` },
+        });
+      }
+    }
+    if (autoCount > BATCH_QUIET_AFTER) {
+      this.notify(copy.batchCompleted(this.voice(), { count: autoCount, xp: autoXp, source: sourceLabel(lastSource) }));
+    }
+    markProcessed();
+    this.commit();
+  }
+
+  resolveProposal(id: string, accept: boolean): void {
+    const proposal = this.state.proposals.find((p) => p.id === id && p.status === 'pending');
+    if (!proposal) throw new EngineError('not-found', 'That suggestion is no longer available.');
+    proposal.status = accept ? 'accepted' : 'rejected';
+    const task = this.openTasks().find((t) => t.id === proposal.taskId);
+    if (accept && task) {
+      const opts: CompletionOptions = { by: 'integration', eventId: proposal.event.id, eventLabel: eventLabel(proposal.event) };
+      const done = this.applyCompletion(task, opts, `${opts.eventLabel} · confirmed by you`);
+      this.notify(this.completionDraft(done, opts));
+    }
+    this.commit();
+  }
+
+  setIntegrationStatus(id: string, status: IntegrationStatus): void {
+    this.state.integrations[id] = status;
+    this.commit();
+  }
+
+  // ---- notifications ------------------------------------------------------
+
+  act(notificationId: string, action: ActionId): void {
+    const n = this.recent.get(notificationId);
+    if (!n) return;
+    const { taskId, proposalId } = n.ref ?? {};
+    if (action === 'accept' && proposalId) this.resolveProposal(proposalId, true);
+    else if (action === 'reject' && proposalId) this.resolveProposal(proposalId, false);
+    else if (action === 'undo' && taskId) this.reopenTask(taskId);
+    else if (action === 'complete' && taskId && this.openTasks().some((t) => t.id === taskId)) this.completeTask(taskId, { by: 'user' });
+  }
+
+  /** Emits a notification without any task context; used for status messages from outside the engine. */
+  announce(draft: NotificationDraft): IslandNotification | undefined {
+    return this.notify(draft);
+  }
+
+  /** Call after swapping the agent so the UI shows which one is reading notes. */
+  syncAgent(): void {
+    this.runtime.agentMode = this.deps.agent.name;
+    this.emit();
+  }
+
+  noteDegraded(): void {
+    const last = this.state.alerts.degradedAt ? Date.parse(this.state.alerts.degradedAt) : 0;
+    this.runtime.agentMode = 'offline';
+    if (this.now().getTime() - last >= DEGRADED_REPEAT_MS) {
+      this.state.alerts.degradedAt = this.iso();
+      this.notify(copy.degraded(this.voice()));
+    }
+    this.commit();
+  }
+
+  // ---- settings -----------------------------------------------------------
+
+  setSettings(patch: Partial<Settings>): void {
+    const next: Settings = { ...this.state.settings, ...patch };
+    if (!isValidTimeZone(next.timezone)) throw new EngineError('invalid', `Unknown time zone “${next.timezone}”.`);
+    if (!Number.isInteger(next.streakReminderHour) || next.streakReminderHour < -1 || next.streakReminderHour > 23) {
+      throw new EngineError('invalid', 'The reminder hour must be between 0 and 23, or -1 to turn it off.');
+    }
+    if (!(next.askAt >= 0 && next.askAt <= next.autoCompleteAt && next.autoCompleteAt <= 1)) {
+      throw new EngineError('invalid', 'Confidence thresholds must satisfy 0 ≤ ask ≤ auto-complete ≤ 1.');
+    }
+    const wasFocused = this.state.settings.focusMode;
+    this.state.settings = {
+      timezone: next.timezone,
+      professionalMode: Boolean(next.professionalMode),
+      focusMode: Boolean(next.focusMode),
+      streakReminderHour: next.streakReminderHour,
+      autoCompleteAt: next.autoCompleteAt,
+      askAt: next.askAt,
+    };
+    if (!wasFocused && next.focusMode) {
+      this.runtime.heldCount = 0;
+      this.heldCompleted = 0;
+    } else if (wasFocused && !next.focusMode && (this.runtime.heldCount > 0 || this.heldCompleted > 0)) {
+      this.notify(copy.digest(this.voice(), { completed: this.heldCompleted, held: this.runtime.heldCount }));
+      this.runtime.heldCount = 0;
+      this.heldCompleted = 0;
+    }
+    this.commit();
+  }
+
+  // ---- time-based behaviour ----------------------------------------------
+
+  /** Call about once a minute: fires deadline, overdue and streak-risk alerts and tidies old data. */
+  tick(): void {
+    const now = this.now();
+    const nowMs = now.getTime();
+    const { timezone, streakReminderHour } = this.state.settings;
+    let changed = false;
+
+    for (const task of this.openTasks()) {
+      if (!task.due) continue;
+      const dueMs = dueToEpoch(task.due, timezone);
+      if (Number.isNaN(dueMs)) continue;
+      const untilDue = dueMs - nowMs;
+      if (untilDue > 0 && untilDue <= DEADLINE_WINDOW_MS && !task.dueAlertedAt && dueHasTime(task.due)) {
+        task.dueAlertedAt = this.iso();
+        this.notify(copy.deadline(this.voice(), { taskId: task.id, title: task.title, minutes: Math.max(1, Math.round(untilDue / 60_000)) }));
+        changed = true;
+      } else if (untilDue <= 0 && !task.overdueAlertedAt && Date.parse(task.createdAt) < dueMs) {
+        task.overdueAlertedAt = this.iso();
+        if (dueHasTime(task.due) && -untilDue < OVERDUE_GRACE_MS) {
+          this.notify(copy.overdue(this.voice(), { taskId: task.id, title: task.title }));
+        }
+        changed = true;
+      }
+    }
+
+    const today = dayKey(now, timezone);
+    const { streak } = this.state.progress;
+    if (
+      streakReminderHour >= 0 &&
+      localParts(now, timezone).hour >= streakReminderHour &&
+      this.state.alerts.streakRiskDay !== today &&
+      streakAtRisk(streak, today) &&
+      this.openTasks().length > 0
+    ) {
+      this.state.alerts.streakRiskDay = today;
+      this.notify(copy.streakRisk(this.voice(), { days: streak.current }));
+      changed = true;
+    }
+
+    for (const p of this.state.proposals) {
+      if (p.status === 'pending' && nowMs - Date.parse(p.createdAt) > PROPOSAL_TTL_MS) {
+        p.status = 'expired';
+        changed = true;
+      }
+    }
+    if (this.prune()) changed = true;
+    if (changed) this.commit();
+    // Streaks and "today" are derived from the date, so clients need a fresh snapshot when it rolls over.
+    else if (today !== this.emittedDay) this.emit();
+  }
+
+  // ---- internals ----------------------------------------------------------
+
+  private openTasks(): Task[] {
+    return this.state.tasks.filter((t) => t.status === 'open');
+  }
+
+  private requireOpen(id: string): Task {
+    const task = this.state.tasks.find((t) => t.id === id);
+    if (!task) throw new EngineError('not-found', 'That task no longer exists.');
+    if (task.status !== 'open') throw new EngineError('invalid', 'That task is already finished.');
+    return task;
+  }
+
+  private buildTask(ex: ExtractedTask, origin: Task['origin'], noteId?: string): Task | undefined {
+    if (!ex.title.trim()) return undefined;
+    const due = ex.due && isValidDue(ex.due) ? ex.due : undefined;
+    return {
+      id: this.id('task'),
+      title: cleanTitle(ex.title),
+      ...(ex.details?.trim() ? { details: ex.details.trim() } : {}),
+      status: 'open',
+      effort: ex.effort,
+      priority: ex.priority,
+      ...(due ? { due } : {}),
+      createdAt: this.iso(),
+      origin,
+      ...(noteId ? { noteId } : {}),
+      links: ex.links,
+    };
+  }
+
+  private applyCompletion(task: Task, options: CompletionOptions, activityDetail?: string): CompletionResult {
+    const today = dayKey(this.now(), this.state.settings.timezone);
+    const { progress } = this.state;
+    const streakBefore = { ...progress.streak };
+    const streakAfter = advanceStreak(streakBefore, today);
+    const award = xpForCompletion(task, streakAfter.current);
+    const levelBefore = levelForXp(progress.xp);
+
+    progress.xp += award.xp;
+    progress.totalCompleted += 1;
+    progress.streak = streakAfter;
+    task.status = 'done';
+    task.completion = {
+      at: this.iso(),
+      by: options.by ?? 'user',
+      xp: award.xp,
+      ...(options.eventId ? { eventId: options.eventId } : {}),
+      streakBefore,
+    };
+    if (this.state.settings.focusMode) this.heldCompleted++;
+    this.log('task', `Completed “${task.title}” (+${award.xp} XP)`, activityDetail);
+    this.prune();
+    return { task, xp: award.xp, levelBefore, levelAfter: levelForXp(progress.xp) };
+  }
+
+  private completionDraft(result: CompletionResult, options: CompletionOptions): NotificationDraft {
+    const { streak } = this.state.progress;
+    const leveledUp = result.levelAfter > result.levelBefore;
+    const stageChanged = mascotStage(result.levelAfter) > mascotStage(result.levelBefore);
+    const streakAdvanced = result.task.completion?.streakBefore.current !== streak.current;
+    return copy.taskCompleted(this.voice(), {
+      taskId: result.task.id,
+      title: result.task.title,
+      xp: result.xp,
+      byIntegration: options.by === 'integration',
+      ...(options.eventLabel ? { eventLabel: options.eventLabel } : {}),
+      ...(leveledUp ? { newLevel: result.levelAfter } : {}),
+      ...(stageChanged ? { unlock: STAGE_UNLOCKS[mascotStage(result.levelAfter)].unlock } : {}),
+      ...(streakAdvanced && isStreakMilestone(streak.current) ? { streakMilestone: streak.current } : {}),
+    });
+  }
+
+  private notify(
+    draft: NotificationDraft,
+    extra: { activity?: { kind: ActivityItem['kind']; text: string; detail?: string } } = {},
+  ): IslandNotification | undefined {
+    const n: IslandNotification = { ...draft, id: this.id('ntf'), createdAt: this.iso() };
+    if (extra.activity) this.log(extra.activity.kind, extra.activity.text, extra.activity.detail);
+    else if (n.kind !== 'task-completed') this.log(n.kind, n.text);
+
+    if (this.state.settings.focusMode && n.priority < 3) {
+      this.runtime.heldCount++;
+      return undefined;
+    }
+    this.recent.set(n.id, n);
+    if (this.recent.size > MAX_RECENT_NOTIFICATIONS) this.recent.delete(this.recent.keys().next().value!);
+    // Listeners check a notification against the current state, so they must see that state first.
+    this.emit();
+    for (const listener of this.listeners) this.safely(() => listener({ type: 'notification', notification: n }));
+    return n;
+  }
+
+  private log(kind: ActivityItem['kind'], text: string, detail?: string): void {
+    this.state.activity.unshift({ id: this.id('act'), at: this.iso(), kind, text, ...(detail ? { detail } : {}) });
+    this.state.activity.length = Math.min(this.state.activity.length, MAX_ACTIVITY);
+  }
+
+  private prune(): boolean {
+    const finished = this.state.tasks.filter((t) => t.status !== 'open');
+    if (finished.length <= MAX_FINISHED_TASKS) return false;
+    const stamp = (t: Task) => t.completion?.at ?? t.createdAt;
+    const drop = new Set(finished.sort((a, b) => stamp(b).localeCompare(stamp(a))).slice(MAX_FINISHED_TASKS).map((t) => t.id));
+    this.state.tasks = this.state.tasks.filter((t) => !drop.has(t.id));
+    return true;
+  }
+
+  private beginWork(label: string): void {
+    this.busy++;
+    this.runtime.agentBusy = true;
+    this.runtime.agentLabel = label;
+    this.emit();
+  }
+
+  private endWork(): void {
+    this.busy = Math.max(0, this.busy - 1);
+    if (this.busy === 0) {
+      this.runtime.agentBusy = false;
+      delete this.runtime.agentLabel;
+    }
+    this.emit();
+  }
+
+  private commit(): void {
+    this.writes = this.writes
+      .then(() => this.deps.storage.save(this.state))
+      .catch((error) => this.deps.onError?.(error));
+    this.emit();
+  }
+
+  private emit(): void {
+    this.rev++;
+    this.emittedDay = dayKey(this.now(), this.state.settings.timezone);
+    if (this.listeners.size === 0) return;
+    const snapshot = this.snapshot();
+    for (const listener of this.listeners) this.safely(() => listener({ type: 'snapshot', snapshot }));
+  }
+
+  private safely(fn: () => void): void {
+    try {
+      fn();
+    } catch (error) {
+      this.deps.onError?.(error);
+    }
+  }
+
+  private voice(): Voice {
+    return {
+      professional: this.state.settings.professionalMode,
+      pick: (options) => options[Math.floor(this.rng() * options.length)]!,
+    };
+  }
+
+  private dueLabelInline(due: string): string {
+    const label = formatDue(due, this.now(), this.state.settings.timezone);
+    return /^(Today|Tomorrow|Yesterday)/.test(label) ? label.charAt(0).toLowerCase() + label.slice(1) : label;
+  }
+
+  private iso(): string {
+    return this.now().toISOString();
+  }
+
+  private id(prefix: string): string {
+    this.seq++;
+    return `${prefix}_${this.now().getTime().toString(36)}${this.seq.toString(36)}${Math.floor(this.rng() * 36 ** 4).toString(36)}`;
+  }
+}
