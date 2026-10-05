@@ -34,7 +34,7 @@ On macOS the island sits at the top centre of the primary display, where a notch
 
 ## What it does
 
-**An island that behaves.** It rests as a small black pill with the mascot tucked inside, next to level, XP and streak. When there is something to say the pill flows open on spring physics, the mascot hops out beside it along an arc and changes mood, and a message types out. When the message is done the mascot hops back in. Opening the panel docks it in the header. Higher priority messages go first, hovering pauses the timer, and the buttons on a message do real work (Undo, Yes, done, Done).
+**An island that behaves.** It rests as a small black pill with the mascot tucked inside, next to level, XP and streak. When there is something to say, the mascot is pulled out of the pill: the pill stretches toward it like liquid, lets go, wobbles back, and then opens on spring physics for the message. When the message is done the mascot goes back in with one of three entrances, chosen at random: the pill reaches out and *sucks it in* through a neck of liquid, the mascot *slashes* the pill open and dives through the cut, or it *punches* the pill, which cracks, bursts and heals around it. Opening the panel docks the mascot in the header. Force one with `?enter=suck|slash|punch`; `node e2e/motion.mjs punch` records it and cuts contact sheets into `e2e/out`. Higher priority messages go first, hovering pauses the timer, and the buttons on a message do real work (Undo, Yes, done, Done).
 
 **Six moods, four stages.** Idle, Thinking, Celebrating, Alert, Sleeping and Chatty, as in the animation spec. The mascot gains a scarf at level 3, a cape at level 5 and a crown at level 8. See [`docs/mascot-states.png`](docs/mascot-states.png), or open `?gallery`.
 

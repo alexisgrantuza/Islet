@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import type { IslandNotification } from '@islet/core';
 import type { IsletClient } from '../client';
 import type { IslandController } from '../controller';
+import { useChoreography } from '../choreography';
 import { Mascot } from '../mascot/Mascot';
 import { useTypewriter } from '../motion';
 import { FlameIcon } from './icons';
@@ -18,6 +19,8 @@ export function Island({ c, client }: { c: IslandController; client: IsletClient
   const calm = snapshot?.state.settings.professionalMode ?? false;
   const stage = snapshot?.derived.stage ?? 1;
 
+  const root = useRef<HTMLDivElement>(null);
+  const { shown, slot, fx } = useChoreography(c.mode, root);
   const measure = useRef<HTMLDivElement>(null);
   const [noticeHeight, setNoticeHeight] = useState(92);
   const [viewportHeight, setViewportHeight] = useState(window.innerHeight);
@@ -40,29 +43,33 @@ export function Island({ c, client }: { c: IslandController; client: IsletClient
   if (live) lastContent.current = live;
   const content = live ?? lastContent.current;
 
-  const width = WIDTH[c.mode];
-  const height = c.mode === 'collapsed' ? COLLAPSED_HEIGHT : c.mode === 'notify' ? noticeHeight : Math.min(PANEL_HEIGHT, viewportHeight - 24);
+  const width = WIDTH[shown];
+  const height = shown === 'collapsed' ? COLLAPSED_HEIGHT : shown === 'notify' ? noticeHeight : Math.min(PANEL_HEIGHT, viewportHeight - 24);
 
   return (
     <div
       class="cluster"
-      data-mode={c.mode}
+      ref={root}
+      data-mode={shown}
+      data-slot={slot}
+      data-fx={fx ?? undefined}
       data-mood={c.mood}
       data-calm={calm ? 'true' : undefined}
       style={{ '--w': `${width}px`, '--h': `${height}px` }}
     >
+    <Liquid />
     <div class="island" onPointerEnter={() => c.setHover(true)} onPointerLeave={() => c.setHover(false)}>
 
-      <Pill c={c} />
+      <Pill c={c} inert={shown !== 'collapsed'} />
 
-      <div class="view view-notify" inert={c.mode !== 'notify'} aria-hidden={c.mode !== 'notify'}>
+      <div class="view view-notify" inert={shown !== 'notify'} aria-hidden={shown !== 'notify'}>
         <div class="notify-measure" ref={measure}>
           {content?.type === 'busy' && <Busy label={content.label} />}
           {content?.type === 'notice' && <Notice c={c} n={content.n} />}
         </div>
       </div>
 
-      <div class="view view-panel" inert={c.mode !== 'panel'} aria-hidden={c.mode !== 'panel'}>
+      <div class="view view-panel" inert={shown !== 'panel'} aria-hidden={shown !== 'panel'}>
         {snapshot && <Panel c={c} client={client} snapshot={snapshot} />}
       </div>
 
@@ -75,15 +82,18 @@ export function Island({ c, client }: { c: IslandController; client: IsletClient
     <div class="mascot-slot" onPointerEnter={() => c.setHover(true)} onPointerLeave={() => c.setHover(false)}>
       <div class="mascot-x">
         <div class="mascot-y">
-          <Mascot mood={c.busyLabel ? 'thinking' : c.mood} stage={stage} size={64} calm={calm} label="Islet" />
+          <div class="mascot-fx">
+            <Mascot mood={c.busyLabel ? 'thinking' : c.mood} stage={stage} size={64} calm={calm} label="Islet" />
+          </div>
         </div>
       </div>
     </div>
+    <ImpactLayer />
     </div>
   );
 }
 
-function Pill({ c }: { c: IslandController }) {
+function Pill({ c, inert }: { c: IslandController; inert: boolean }) {
   const d = c.snapshot?.derived;
   const asleep = c.snapshot?.state.settings.focusMode;
   return (
@@ -93,7 +103,7 @@ function Pill({ c }: { c: IslandController }) {
       onClick={c.togglePanel}
       aria-label={`Open Islet. Level ${d?.level ?? 1}${d && d.streakDays > 0 ? `, ${d.streakDays} day streak` : ''}`}
       aria-expanded={c.panelOpen}
-      inert={c.mode !== 'collapsed'}
+      inert={inert}
     >
       <span class="pill-level">{asleep ? 'Focus' : `Lv ${d?.level ?? 1}`}</span>
       <span class="pill-bar" aria-hidden="true">
@@ -160,6 +170,65 @@ function Notice({ c, n }: { c: IslandController; n: IslandNotification }) {
         </div>
       )}
       {n.ttlMs > 0 && <span class="ttl" key={`ttl-${n.id}`} style={{ animationDuration: `${n.ttlMs}ms` }} />}
+    </div>
+  );
+}
+
+/**
+ * While the mascot leaves or returns, the pill is drawn here instead of by the island. A blob that travels with the mascot
+ * is blurred together with the pill and then thresholded, so the two stretch a neck of liquid between them and let go.
+ */
+function Liquid() {
+  return (
+    <div class="goo" aria-hidden="true">
+      <svg width="0" height="0" focusable="false">
+        <defs>
+          <filter id="islet-goo" x="-30%" y="-120%" width="160%" height="340%" color-interpolation-filters="sRGB">
+            <feGaussianBlur in="SourceGraphic" stdDeviation="6.5" result="blur" />
+            <feColorMatrix in="blur" type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 24 -11" />
+          </filter>
+        </defs>
+      </svg>
+      <div class="goo-field">
+        <div class="goo-pill" />
+        <div class="mascot-slot goo-slot">
+          <div class="mascot-x">
+            <div class="mascot-y">
+              <i class="goo-blob" />
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Slash, crack and shard layers used by the entrance effects. Everything is hidden until an animation plays it. */
+function ImpactLayer() {
+  const cracks = [
+    'M-92 20 L-80 14 L-71 18 L-58 6',
+    'M-92 20 L-82 27 L-73 24 L-61 35',
+    'M-92 20 L-86 8 L-88 -4',
+    'M-92 20 L-87 32 L-91 44',
+    'M-92 20 L-76 21 L-63 23 L-49 17',
+  ];
+  return (
+    <div class="fx-layer" aria-hidden="true">
+      <svg class="fx-slash" width="200" height="80" viewBox="-100 -12 200 80">
+        <path d="M-98 -8 Q-64 18 -36 52" pathLength="1" />
+      </svg>
+      <div class="fx-slit" />
+      <svg class="fx-cracks" width="200" height="80" viewBox="-100 -12 200 80">
+        {cracks.map((d) => (
+          <path key={d} d={d} pathLength="1" />
+        ))}
+      </svg>
+      <div class="fx-flash" />
+      <div class="fx-shards">
+        {Array.from({ length: 7 }, (_, i) => (
+          <i key={i} />
+        ))}
+      </div>
     </div>
   );
 }

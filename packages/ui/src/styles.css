@@ -159,23 +159,140 @@ button { font: inherit; color: inherit; }
   transition: translate 0.66s var(--spring-bouncy), scale 0.6s var(--spring-bouncy), filter 0.4s ease;
   filter: drop-shadow(0 0 0 transparent);
 }
+.mascot-fx { position: relative; }
 .mascot-slot .mascot { position: absolute; left: -32px; top: -37px; }
-.cluster[data-mode='notify'] .mascot-slot {
+
+.cluster[data-slot='side'] .mascot-slot {
   --mx: calc(min(var(--w), 100vw - 32px) / -2 - 48px);
   --my: calc(var(--h) / 2);
   --ms: 1;
   pointer-events: auto;
 }
-.cluster[data-mode='notify'] .mascot-y { filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.5)); }
-.cluster[data-mode='panel'] .mascot-slot {
-  --mx: -176px;
-  --my: 41px;
-  --ms: 0.72;
-}
+.cluster[data-slot='side'] .mascot-y { filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.5)); }
+.cluster[data-slot='dock'] .mascot-slot { --mx: -176px; --my: 41px; --ms: 0.72; }
+/* Waiting just outside the pill, and touching it when the punch lands. */
+.cluster[data-slot='near'] .mascot-slot { --mx: -138px; --my: 21px; --ms: 0.95; }
+.cluster[data-slot='strike'] .mascot-slot { --mx: -100px; --my: 21px; --ms: 0.8; }
+.cluster[data-slot='near'] .mascot-y,
+.cluster[data-slot='strike'] .mascot-y { filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.45)); }
 /* On a narrow screen there is no room beside the island, so the mascot overlaps its leading edge. */
 @media (max-width: 480px) {
-  .cluster[data-mode='notify'] .mascot-slot { --mx: calc(min(var(--w), 100vw - 32px) / -2 + 22px); --my: -2px; --ms: 0.7; }
+  .cluster[data-slot='side'] .mascot-slot { --mx: calc(min(var(--w), 100vw - 32px) / -2 + 22px); --my: -2px; --ms: 0.7; }
 }
+
+/* Leaving: a slow pull first so the neck of liquid has time to stretch, then it lets go. */
+.cluster[data-fx='leaving'] .mascot-x { transition: translate 0.66s cubic-bezier(0.55, 0, 0.25, 1); }
+.cluster[data-fx='leaving'] .mascot-y { transition: translate 0.7s var(--spring-bouncy), scale 0.62s cubic-bezier(0.7, 0, 0.3, 1), filter 0.4s ease; }
+/* Being pulled in by the liquid. */
+.cluster[data-fx='suck'] .mascot-x,
+.cluster[data-fx='suck'] .mascot-y { transition-duration: 0.5s; transition-timing-function: cubic-bezier(0.6, 0, 0.3, 1); }
+.cluster[data-fx='slash'] .mascot-x,
+.cluster[data-fx='punch'] .mascot-x { transition-duration: 0.5s; }
+/* The punch is fast. */
+.cluster[data-slot='strike'] .mascot-x,
+.cluster[data-slot='strike'] .mascot-y { transition-duration: 0.13s; transition-timing-function: cubic-bezier(0.2, 0.9, 0.3, 1); }
+
+/* ---------- liquid layer ---------- */
+.goo {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  visibility: hidden;
+}
+.goo-field {
+  position: absolute;
+  left: -300px;
+  top: -40px;
+  width: 600px;
+  height: 130px;
+  filter: url(#islet-goo);
+}
+.goo-pill {
+  position: absolute;
+  left: 206px;
+  top: 40px;
+  width: 188px;
+  height: 40px;
+  border-radius: var(--rt) var(--rt) 20px 20px;
+  background: #000;
+  transform-origin: 100% 50%;
+}
+:root[data-platform='win'] .goo-pill { border-radius: 20px; }
+.goo-slot { left: 300px; top: 40px; opacity: 0; }
+.goo-blob {
+  position: absolute;
+  left: -28px;
+  top: -28px;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: #000;
+}
+.cluster[data-fx] .goo { visibility: visible; }
+/* The island's own black is handed to the liquid layer while it plays. */
+.cluster[data-fx]:not([data-mode='notify']) .island { background: transparent; box-shadow: none; }
+
+/* ---------- entrance effects ---------- */
+.fx-layer { position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 4; pointer-events: none; }
+.fx-slash { position: absolute; left: -100px; top: -12px; overflow: visible; }
+.fx-slash path {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  opacity: 0;
+  filter: drop-shadow(0 0 5px rgba(125, 211, 252, 0.95));
+}
+.fx-slit {
+  position: absolute;
+  left: -90px;
+  top: 7px;
+  width: 48px;
+  height: 26px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, #000 45%, #15151c 70%, #67e8f9 100%);
+  box-shadow: 0 0 14px 2px rgba(103, 232, 249, 0.75), inset 0 0 8px #000;
+  transform: rotate(-35deg) scale(0, 0);
+  opacity: 0;
+}
+.fx-cracks { position: absolute; left: -100px; top: -12px; overflow: visible; }
+.fx-cracks path {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  opacity: 0;
+  filter: drop-shadow(0 0 4px rgba(125, 211, 252, 0.95));
+}
+.fx-flash {
+  position: absolute;
+  left: -116px;
+  top: 4px;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, #fff, rgba(125, 211, 252, 0.7) 55%, transparent);
+  opacity: 0;
+}
+.fx-shards i {
+  position: absolute;
+  left: -94px;
+  top: 17px;
+  width: 7px;
+  height: 7px;
+  border-radius: 1px;
+  background: #101016;
+  box-shadow: 0 0 0 0.6px rgba(255, 255, 255, 0.55);
+  opacity: 0;
+}
+.fx-shards i:nth-child(2n) { width: 5px; height: 9px; }
+.fx-shards i:nth-child(3n) { width: 9px; height: 5px; clip-path: polygon(0 0, 100% 40%, 30% 100%); }
 
 /* ---------- collapsed pill ---------- */
 .pill {
