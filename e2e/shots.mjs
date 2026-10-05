@@ -10,14 +10,14 @@ page.on('console', (m) => ['error', 'warning'].includes(m.type()) && errors.push
 
 const top = { x: 340, y: 0, width: 600, height: 150 };
 const shot = (name, clip) => page.screenshot({ path: `e2e/out/${name}.png`, ...(clip ? { clip } : {}) });
-const island = page.locator('.island');
+const island = page.locator('.cluster');
 const mode = () => island.getAttribute('data-mode');
 
 // Waits until the island has stayed collapsed, so queued notifications have all played out.
 async function settled() {
   await page.mouse.move(20, 600); // hovering the island pauses notification timers
   for (let i = 0; i < 60; i++) {
-    await page.waitForSelector('.island[data-mode="collapsed"]', { timeout: 25000 });
+    await page.waitForSelector('.cluster[data-mode="collapsed"]', { timeout: 25000 });
     await page.waitForTimeout(700);
     if ((await mode()) === 'collapsed') return;
   }
@@ -25,7 +25,7 @@ async function settled() {
 async function scenario(label, kind) {
   await settled();
   await page.getByRole('button', { name: new RegExp(label) }).click();
-  await page.waitForSelector(`.island[data-mode="notify"] .notice.kind-${kind}`, { timeout: 6000 });
+  await page.waitForSelector(`.cluster[data-mode="notify"] .notice.kind-${kind}`, { timeout: 6000 });
 }
 
 await page.goto(`http://127.0.0.1:${port}/?demo`);
@@ -37,7 +37,7 @@ await settled();
 await page.getByRole('button', { name: /Upload meeting notes/ }).click();
 await page.waitForTimeout(250);
 await shot('02-thinking', top);
-await page.waitForSelector('.island[data-mode="notify"] .notice.kind-tasks-extracted', { timeout: 6000 });
+await page.waitForSelector('.cluster[data-mode="notify"] .notice.kind-tasks-extracted', { timeout: 6000 });
 await page.waitForTimeout(1500);
 await shot('03-extracted', { x: 340, y: 0, width: 600, height: 200 });
 
@@ -48,7 +48,7 @@ await shot('04-celebrate', { x: 240, y: 0, width: 800, height: 420 });
 await scenario('PR merged \\(unsure\\)', 'completion-proposal');
 await page.waitForTimeout(1500);
 await shot('05-proposal', { x: 340, y: 0, width: 600, height: 200 });
-await page.locator('.island[data-mode="notify"] .notice-actions .btn-primary').click();
+await page.locator('.cluster[data-mode="notify"] .notice-actions .btn-primary').click();
 
 await scenario('Deadline approaching', 'deadline');
 await page.waitForTimeout(1500);

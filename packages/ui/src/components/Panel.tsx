@@ -3,7 +3,6 @@ import type { Snapshot } from '@islet/core';
 import type { IsletClient } from '../client';
 import type { IslandController, Tab } from '../controller';
 import { dueTone } from '../format';
-import { Mascot } from '../mascot/Mascot';
 import { useNow } from '../motion';
 import { FlameIcon, ListIcon, NoteIcon, PulseIcon, SlidersIcon, XIcon } from './icons';
 import { ActivityTab } from './tabs/ActivityTab';
@@ -20,7 +19,6 @@ const TABS: Array<{ id: Tab; label: string; icon: typeof ListIcon }> = [
 
 export function Panel({ c, client, snapshot }: { c: IslandController; client: IsletClient; snapshot: Snapshot }) {
   const { state, derived: d } = snapshot;
-  const calm = state.settings.professionalMode;
   const now = useNow();
   const attention =
     state.proposals.filter((p) => p.status === 'pending').length +
@@ -31,7 +29,7 @@ export function Panel({ c, client, snapshot }: { c: IslandController; client: Is
   return (
     <div class="panel">
       <header class="panel-head">
-        <Mascot mood={c.mood} stage={d.stage} size={54} calm={calm} />
+        <span class="panel-mascot-gap" aria-hidden="true" />
         <div class="panel-id">
           <div class="panel-title">
             Level {d.level} <span class="stage-name">{STAGE_UNLOCKS[d.stage].name}</span>

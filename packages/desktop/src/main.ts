@@ -7,7 +7,7 @@ import type { Service } from '@islet/server';
 import { trayIconPng } from './icon';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const WINDOW_WIDTH = 520;
+const WINDOW_WIDTH = 640;
 const WINDOW_HEIGHT = 660;
 const SHORTCUT = 'CommandOrControl+Shift+Space';
 

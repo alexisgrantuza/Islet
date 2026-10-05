@@ -39,11 +39,11 @@ try {
   page.on('pageerror', (e) => problems.push(`pageerror: ${e}`));
   page.on('console', (m) => ['error', 'warning'].includes(m.type()) && problems.push(`${m.type()}: ${m.text()}`));
   const shot = (name: string, clip = { x: 300, y: 0, width: 680, height: 700 }) => page.screenshot({ path: `e2e/out/${name}.png`, clip });
-  const mode = () => page.locator('.island').getAttribute('data-mode');
+  const mode = () => page.locator('.cluster').getAttribute('data-mode');
   const quiet = async () => {
     await page.mouse.move(10, 700);
     for (let i = 0; i < 40; i++) {
-      await page.waitForSelector('.island[data-mode="collapsed"]', { timeout: 30_000 });
+      await page.waitForSelector('.cluster[data-mode="collapsed"]', { timeout: 30_000 });
       await page.waitForTimeout(700);
       if ((await mode()) === 'collapsed') return;
     }

@@ -1,7 +1,6 @@
 /* The mascot is one SVG; the mood attribute on the wrapper decides which face parts and effects are shown. */
 .mascot {
   --size: 48px;
-  --aura: transparent;
   display: block;
   position: relative;
   flex: none;
@@ -15,23 +14,6 @@
   height: 100%;
   overflow: visible;
 }
-.mascot::before {
-  content: '';
-  position: absolute;
-  inset: -28%;
-  border-radius: 50%;
-  background: radial-gradient(closest-side, var(--aura), transparent 72%);
-  opacity: 0;
-  transition: opacity 0.4s ease;
-  pointer-events: none;
-}
-.mascot[data-mood='idle']::before { --aura: rgba(94, 234, 212, 0.28); opacity: 1; }
-.mascot[data-mood='thinking']::before { --aura: rgba(167, 139, 250, 0.5); opacity: 1; }
-.mascot[data-mood='chatty']::before { --aura: rgba(56, 189, 248, 0.42); opacity: 1; }
-.mascot[data-mood='celebrating']::before { --aura: rgba(251, 191, 36, 0.6); opacity: 1; animation: aura-pulse 1.1s ease-in-out infinite; }
-.mascot[data-mood='alert']::before { --aura: rgba(248, 113, 113, 0.55); opacity: 1; animation: aura-pulse 0.8s ease-in-out infinite; }
-.mascot[data-mood='sleeping']::before { --aura: rgba(129, 140, 248, 0.2); opacity: 1; }
-.mascot[data-stage='4']::before { inset: -40%; }
 
 /* ---- which parts are visible per mood ---- */
 .m-eyes, .m-mouth, .fx { display: none; }
@@ -148,10 +130,9 @@
 @keyframes cape { 0%, 100% { transform: skewX(0deg); } 50% { transform: skewX(-2.6deg); } }
 @keyframes sprout { 0%, 100% { transform: rotate(-2deg); } 50% { transform: rotate(3deg); } }
 @keyframes twinkle { 0%, 100% { transform: scale(0.2); opacity: 0.1; } 50% { transform: scale(1); opacity: 1; } }
-@keyframes aura-pulse { 0%, 100% { transform: scale(0.92); } 50% { transform: scale(1.08); } }
 
 @media (prefers-reduced-motion: reduce) {
-  .mascot *, .mascot::before { animation: none !important; transition: none !important; }
+  .mascot * { animation: none !important; transition: none !important; }
   .zz { opacity: 0.8; }
   .sp { transform: scale(1); opacity: 1; }
   .mascot[data-mood='celebrating'] .m-arm-l { transform: rotate(140deg); }

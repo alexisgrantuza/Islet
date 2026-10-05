@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import type { IslandNotification, MascotStage } from '@islet/core';
+import type { IslandNotification } from '@islet/core';
 import type { IsletClient } from '../client';
 import type { IslandController } from '../controller';
 import { Mascot } from '../mascot/Mascot';
@@ -7,7 +7,7 @@ import { useTypewriter } from '../motion';
 import { FlameIcon } from './icons';
 import { Panel } from './Panel';
 
-const WIDTH = { collapsed: 204, notify: 416, panel: 444 } as const;
+const WIDTH = { collapsed: 188, notify: 352, panel: 444 } as const;
 const COLLAPSED_HEIGHT = 40;
 const PANEL_HEIGHT = 596;
 
@@ -45,22 +45,20 @@ export function Island({ c, client }: { c: IslandController; client: IsletClient
 
   return (
     <div
-      class="island"
+      class="cluster"
       data-mode={c.mode}
       data-mood={c.mood}
       data-calm={calm ? 'true' : undefined}
       style={{ '--w': `${width}px`, '--h': `${height}px` }}
-      onPointerEnter={() => c.setHover(true)}
-      onPointerLeave={() => c.setHover(false)}
     >
-      <div class="island-bg" />
+    <div class="island" onPointerEnter={() => c.setHover(true)} onPointerLeave={() => c.setHover(false)}>
 
-      <Pill c={c} stage={stage} calm={calm} />
+      <Pill c={c} />
 
       <div class="view view-notify" inert={c.mode !== 'notify'} aria-hidden={c.mode !== 'notify'}>
         <div class="notify-measure" ref={measure}>
-          {content?.type === 'busy' && <Busy label={content.label} stage={stage} calm={calm} />}
-          {content?.type === 'notice' && <Notice c={c} n={content.n} stage={stage} calm={calm} />}
+          {content?.type === 'busy' && <Busy label={content.label} />}
+          {content?.type === 'notice' && <Notice c={c} n={content.n} />}
         </div>
       </div>
 
@@ -72,10 +70,20 @@ export function Island({ c, client }: { c: IslandController; client: IsletClient
         {c.busyLabel ?? (c.notification ? `${c.notification.text}${c.notification.xp !== undefined ? ` Plus ${c.notification.xp} experience points.` : ''}` : '')}
       </div>
     </div>
+
+    {/* One mascot for every mode. It rests inside the pill, hops out beside the island for a message, and docks into the panel header. */}
+    <div class="mascot-slot" onPointerEnter={() => c.setHover(true)} onPointerLeave={() => c.setHover(false)}>
+      <div class="mascot-x">
+        <div class="mascot-y">
+          <Mascot mood={c.busyLabel ? 'thinking' : c.mood} stage={stage} size={64} calm={calm} label="Islet" />
+        </div>
+      </div>
+    </div>
+    </div>
   );
 }
 
-function Pill({ c, stage, calm }: { c: IslandController; stage: MascotStage; calm: boolean }) {
+function Pill({ c }: { c: IslandController }) {
   const d = c.snapshot?.derived;
   const asleep = c.snapshot?.state.settings.focusMode;
   return (
@@ -87,7 +95,6 @@ function Pill({ c, stage, calm }: { c: IslandController; stage: MascotStage; cal
       aria-expanded={c.panelOpen}
       inert={c.mode !== 'collapsed'}
     >
-      <Mascot mood={c.mood} stage={stage} size={26} calm={calm} label="Islet" />
       <span class="pill-level">{asleep ? 'Focus' : `Lv ${d?.level ?? 1}`}</span>
       <span class="pill-bar" aria-hidden="true">
         <i style={{ width: `${Math.round((d?.levelProgress.fraction ?? 0) * 100)}%` }} />
@@ -102,11 +109,10 @@ function Pill({ c, stage, calm }: { c: IslandController; stage: MascotStage; cal
   );
 }
 
-function Busy({ label, stage, calm }: { label: string; stage: MascotStage; calm: boolean }) {
+function Busy({ label }: { label: string }) {
   return (
     <div class="notice notice-busy">
       <div class="notice-row">
-        <Mascot mood="thinking" stage={stage} size={54} calm={calm} />
         <div class="busy-text">
           <span>{label}</span>
           <span class="busy-dots" aria-hidden="true">
@@ -120,12 +126,11 @@ function Busy({ label, stage, calm }: { label: string; stage: MascotStage; calm:
   );
 }
 
-function Notice({ c, n, stage, calm }: { c: IslandController; n: IslandNotification; stage: MascotStage; calm: boolean }) {
+function Notice({ c, n }: { c: IslandController; n: IslandNotification }) {
   const typed = useTypewriter(n.text);
   return (
     <div class={`notice kind-${n.kind}`}>
       <div class="notice-row">
-        <Mascot mood={c.mood} stage={stage} size={54} calm={calm} />
         <button
           type="button"
           class="notice-text"

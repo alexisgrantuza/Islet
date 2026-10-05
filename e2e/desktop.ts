@@ -33,7 +33,7 @@ try {
   assert.equal(win.visible, true);
   assert.equal(win.resizable, false);
   assert.equal(win.bounds.y, win.display.y, 'sits at the very top of the screen');
-  assert.equal(win.bounds.x, Math.round(win.display.x + (win.display.width - 520) / 2), 'centred horizontally');
+  assert.equal(win.bounds.x, Math.round(win.display.x + (win.display.width - 640) / 2), 'centred horizontally');
   console.log(`ok  window: ${win.bounds.width}x${win.bounds.height} at (${win.bounds.x}, ${win.bounds.y}), always on top, not focusable`);
 
   // --- the bridge and the page
@@ -68,10 +68,10 @@ try {
   console.log('ok  click-through toggles with the pointer:', JSON.stringify(calls));
 
   await page.locator('.pill').click();
-  await page.waitForSelector('.island[data-mode="panel"]');
+  await page.waitForSelector('.cluster[data-mode="panel"]');
   assert.equal(await main(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.isFocusable()), true, 'focusable while the panel is open');
   await page.locator('[aria-label="Close"]').click();
-  await page.waitForSelector('.island[data-mode="collapsed"]');
+  await page.waitForSelector('.cluster[data-mode="collapsed"]');
   await page.mouse.move(5, 600);
   await page.waitForTimeout(400);
 
@@ -87,7 +87,7 @@ try {
   assert.ok(!quiet.includes(false), 'adding a task alone does not make the window interactive');
   console.log('ok  window stays click-through while a notification plays on its own');
   await page.locator('.pill').click();
-  await page.waitForSelector('.island[data-mode="panel"]');
+  await page.waitForSelector('.cluster[data-mode="panel"]');
 
   // --- use the app
   await page.getByLabel('Add a task').fill('Call Dana tomorrow at 3pm');
@@ -100,16 +100,16 @@ try {
 
   // --- keyboard shortcut path: main process asks the page to toggle the panel
   await main(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.send('islet:toggle-panel'));
-  await page.waitForSelector('.island[data-mode="collapsed"]');
+  await page.waitForSelector('.cluster[data-mode="collapsed"]');
   await page.waitForTimeout(400);
   assert.equal(await main(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.isFocusable()), false, 'not focusable once the panel closes');
   await main(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.send('islet:toggle-panel'));
-  await page.waitForSelector('.island[data-mode="panel"]');
+  await page.waitForSelector('.cluster[data-mode="panel"]');
   console.log('ok  toggle-panel message (what the global shortcut sends) opens and closes the panel');
   const shortcut = await main(({ globalShortcut }) => globalShortcut.isRegistered('CommandOrControl+Shift+Space'));
   console.log(`    global shortcut registered: ${shortcut}`);
   await page.waitForTimeout(1300);
-  await page.screenshot({ path: 'e2e/out/desktop-panel.png', clip: { x: 0, y: 0, width: 520, height: 660 } });
+  await page.screenshot({ path: 'e2e/out/desktop-panel.png', clip: { x: 0, y: 0, width: 640, height: 660 } });
 
   // --- the window cannot be steered anywhere else
   const popup = await page.evaluate(() => window.open('https://example.com', '_blank'));

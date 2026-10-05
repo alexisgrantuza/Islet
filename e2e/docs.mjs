@@ -5,14 +5,14 @@ import { launch, serveStatic } from './lib.mjs';
 const { server, port } = await serveStatic(resolve('packages/ui/dist'));
 const browser = await launch();
 const page = await browser.newPage({ viewport: { width: 1280, height: 820 }, deviceScaleFactor: 2 });
-const island = page.locator('.island');
+const island = page.locator('.cluster');
 const strip = { x: 340, y: 0, width: 600, height: 205 };
 const out = (name, clip) => page.screenshot({ path: `docs/${name}.png`, clip });
 
 async function settled() {
   await page.mouse.move(20, 600);
   for (let i = 0; i < 60; i++) {
-    await page.waitForSelector('.island[data-mode="collapsed"]', { timeout: 25000 });
+    await page.waitForSelector('.cluster[data-mode="collapsed"]', { timeout: 25000 });
     await page.waitForTimeout(700);
     if ((await island.getAttribute('data-mode')) === 'collapsed') return;
   }
@@ -20,7 +20,7 @@ async function settled() {
 async function scenario(label, kind, wait = 1500) {
   await settled();
   await page.getByRole('button', { name: new RegExp(label) }).click();
-  await page.waitForSelector(`.island[data-mode="notify"] .notice.kind-${kind}`, { timeout: 6000 });
+  await page.waitForSelector(`.cluster[data-mode="notify"] .notice.kind-${kind}`, { timeout: 6000 });
   await page.waitForTimeout(wait);
 }
 
@@ -40,12 +40,12 @@ await settled();
 await page.getByRole('button', { name: /Upload meeting notes/ }).click();
 await page.waitForTimeout(300);
 await out('island-thinking', strip);
-await page.waitForSelector('.island[data-mode="notify"] .notice.kind-tasks-extracted', { timeout: 6000 });
+await page.waitForSelector('.cluster[data-mode="notify"] .notice.kind-tasks-extracted', { timeout: 6000 });
 await page.waitForTimeout(1500);
 await out('island-extracted', strip);
 await scenario('PR merged \\(unsure\\)', 'completion-proposal');
 await out('island-proposal', strip);
-await page.locator('.island[data-mode="notify"] .notice-actions .btn-ghost').click();
+await page.locator('.cluster[data-mode="notify"] .notice-actions .btn-ghost').click();
 await scenario('PR merged \\(linked\\)', 'task-completed', 1000);
 await out('island-celebrate', strip);
 await scenario('Deadline approaching', 'deadline');
