@@ -3,7 +3,6 @@ import type { IslandNotification } from '@islet/core';
 import type { IsletClient } from '../client';
 import type { IslandController } from '../controller';
 import { useChoreography } from '../choreography';
-import { lensMapUrl } from '../lens-map';
 import { Mascot } from '../mascot/Mascot';
 import { useTypewriter } from '../motion';
 import { FlameIcon } from './icons';
@@ -21,7 +20,7 @@ export function Island({ c, client }: { c: IslandController; client: IsletClient
   const stage = snapshot?.derived.stage ?? 1;
 
   const root = useRef<HTMLDivElement>(null);
-  const { shown, slot, fx, glass } = useChoreography(c.mode, root);
+  const { shown, slot, fx } = useChoreography(c.mode, root);
   const measure = useRef<HTMLDivElement>(null);
   const [noticeHeight, setNoticeHeight] = useState(92);
   const [viewportHeight, setViewportHeight] = useState(window.innerHeight);
@@ -54,13 +53,11 @@ export function Island({ c, client }: { c: IslandController; client: IsletClient
       data-mode={shown}
       data-slot={slot}
       data-fx={fx ?? undefined}
-      data-glass={glass ? 'true' : undefined}
       data-mood={c.mood}
       data-calm={calm ? 'true' : undefined}
       style={{ '--w': `${width}px`, '--h': `${height}px` }}
     >
     <Liquid />
-    <LensDefs />
     <div class="island" onPointerEnter={() => c.setHover(true)} onPointerLeave={() => c.setHover(false)}>
 
       <Pill c={c} inert={shown !== 'collapsed'} />
@@ -88,13 +85,6 @@ export function Island({ c, client }: { c: IslandController; client: IsletClient
           <div class="mascot-fx">
             <Mascot mood={c.busyLabel ? 'thinking' : c.mood} stage={stage} size={64} calm={calm} label="Islet" />
           </div>
-        </div>
-      </div>
-    </div>
-    <div class="mascot-slot lens-slot" aria-hidden="true">
-      <div class="mascot-x">
-        <div class="mascot-y">
-          <i class="lens" />
         </div>
       </div>
     </div>
@@ -187,6 +177,7 @@ function Notice({ c, n }: { c: IslandController; n: IslandNotification }) {
 /**
  * While the mascot leaves or returns, the pill is drawn here instead of by the island. A blob that travels with the mascot
  * is blurred together with the pill and then thresholded, so the two stretch a neck of liquid between them and let go.
+ * Lighting is then computed from the merged outline, which gives the whole shape one lit glass rim.
  */
 function Liquid() {
   return (
@@ -195,7 +186,21 @@ function Liquid() {
         <defs>
           <filter id="islet-goo" x="-30%" y="-120%" width="160%" height="340%" color-interpolation-filters="sRGB">
             <feGaussianBlur in="SourceGraphic" stdDeviation="6.5" result="blur" />
-            <feColorMatrix in="blur" type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 24 -11" />
+            <feColorMatrix in="blur" type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 24 -11" result="shape" />
+            <feGaussianBlur in="shape" stdDeviation="2.4" result="soft" />
+            <feSpecularLighting in="soft" surfaceScale="5" specularConstant="1.15" specularExponent="14" lighting-color="#ffffff" result="lit">
+              <feDistantLight azimuth="235" elevation="11" />
+            </feSpecularLighting>
+            <feComposite in="lit" in2="shape" operator="in" result="litIn" />
+            <feSpecularLighting in="soft" surfaceScale="5" specularConstant="0.55" specularExponent="12" lighting-color="#bcd6ff" result="cool">
+              <feDistantLight azimuth="55" elevation="9" />
+            </feSpecularLighting>
+            <feComposite in="cool" in2="shape" operator="in" result="coolIn" />
+            <feMerge>
+              <feMergeNode in="shape" />
+              <feMergeNode in="litIn" />
+              <feMergeNode in="coolIn" />
+            </feMerge>
           </filter>
         </defs>
       </svg>
@@ -240,34 +245,5 @@ function ImpactLayer() {
         ))}
       </div>
     </div>
-  );
-}
-
-const LENS_MAP = lensMapUrl();
-
-/**
- * The glass lens is a backdrop filter. The picture behind it is pulled toward its centre by a displacement map, with the red,
- * green and blue channels pulled by slightly different amounts so the rim splits light the way thick glass does.
- */
-export function LensDefs() {
-  const channel = (name: string, scale: number, row: string) => (
-    <>
-      <feDisplacementMap in="SourceGraphic" in2="map" scale={scale} xChannelSelector="R" yChannelSelector="G" result={`d${name}`} />
-      <feColorMatrix in={`d${name}`} type="matrix" values={row} result={name} />
-    </>
-  );
-  return (
-    <svg class="lens-defs" width="0" height="0" aria-hidden="true" focusable="false">
-      <defs>
-        <filter id="islet-lens" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
-          <feImage href={LENS_MAP} x="0" y="0" width="88" height="88" preserveAspectRatio="none" result="map" />
-          {channel('r', 24, '1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0')}
-          {channel('g', 20, '0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0')}
-          {channel('b', 16, '0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0')}
-          <feBlend in="r" in2="g" mode="screen" result="rg" />
-          <feBlend in="rg" in2="b" mode="screen" />
-        </filter>
-      </defs>
-    </svg>
   );
 }

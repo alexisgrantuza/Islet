@@ -14,14 +14,10 @@ export interface View {
   shown: IslandMode;
   slot: Slot;
   fx: Fx | null;
-  /** The pill turns to glass while the mascot is being pulled out of it. */
-  glass: boolean;
 }
 
 /** The pill stretches and lets go of the mascot before it opens. */
 const LEAVE_EXPAND_MS = 520;
-/** The pill is glass until the lens has let go of the mascot, then settles back to black. */
-const GLASS_MS = 400;
 /** A short wait before re-entering, so a queued message can take over without a hop out and in. */
 const DWELL_MS = 450;
 /** Time for the island to fold back into a pill and the mascot to reach the front of it. */
@@ -41,7 +37,7 @@ function pickStyle(): EnterStyle {
 }
 
 export function useChoreography(target: IslandMode, rootRef: RefObject<HTMLElement | null>): View {
-  const [view, setView] = useState<View>({ shown: target, slot: slotFor(target), fx: null, glass: false });
+  const [view, setView] = useState<View>({ shown: target, slot: slotFor(target), fx: null });
   const viewRef = useRef(view);
   viewRef.current = view;
   const timers = useRef<number[]>([]);
@@ -67,25 +63,22 @@ export function useChoreography(target: IslandMode, rootRef: RefObject<HTMLEleme
       pill: root!.querySelector('.goo-pill'),
       label: root!.querySelector('.pill'),
       fx: root!.querySelector('.mascot-fx'),
-      island: root!.querySelector('.island'),
-      lens: root!.querySelector('.lens'),
     });
 
     const current = viewRef.current;
 
     if (reducedMotion() || !root || typeof root.animate !== 'function') {
-      set({ shown: target, slot: slotFor(target), fx: null, glass: false });
+      set({ shown: target, slot: slotFor(target), fx: null });
     } else if (target === 'panel') {
-      set({ shown: 'panel', slot: 'dock', fx: null, glass: false });
+      set({ shown: 'panel', slot: 'dock', fx: null });
     } else if (target === 'notify') {
       if (current.shown === 'collapsed' && current.slot === 'pill') {
-        set({ fx: 'leaving', slot: 'side', glass: true });
+        set({ fx: 'leaving', slot: 'side' });
         leave(parts(), play);
-        at(GLASS_MS, () => set({ glass: false }));
         at(LEAVE_EXPAND_MS, () => set({ shown: 'notify' }));
         at(LEAVE_EXPAND_MS + 420, () => set({ fx: null }));
       } else {
-        set({ shown: 'notify', slot: 'side', fx: null, glass: false });
+        set({ shown: 'notify', slot: 'side', fx: null });
       }
     } else if (current.shown === 'notify') {
       at(DWELL_MS, () => {
@@ -97,7 +90,7 @@ export function useChoreography(target: IslandMode, rootRef: RefObject<HTMLEleme
         });
       });
     } else {
-      set({ shown: 'collapsed', slot: 'pill', fx: null, glass: false });
+      set({ shown: 'collapsed', slot: 'pill', fx: null });
     }
     return clear;
   }, [target, rootRef]);
@@ -105,7 +98,7 @@ export function useChoreography(target: IslandMode, rootRef: RefObject<HTMLEleme
   return view;
 }
 
-type Parts = { root: HTMLElement; pill: Element | null; label: Element | null; fx: Element | null; island: Element | null; lens: Element | null };
+type Parts = { root: HTMLElement; pill: Element | null; label: Element | null; fx: Element | null };
 type Play = (el: Element | null, keyframes: Keyframe[], options: KeyframeAnimationOptions) => void;
 type At = (ms: number, fn: () => void) => void;
 type Set = (next: Partial<View>) => void;
@@ -121,44 +114,45 @@ function squash(p: Parts, play: Play, steps: Array<[number, number, number]>, du
 }
 
 /**
- * Leaving. A glass lens forms around the mascot inside the pill, bends the edge of the pill as it is pulled through, grows
- * as the mascot grows, lets go and pops. The pill is glass while this happens and settles back to black afterwards.
+ * Leaving. The pill is pulled toward the mascot as one piece of glass, a neck of it stretches and lets go, and the mascot
+ * keeps a dark halo of the same material until it is fully out. The halo then dissolves and the pill wobbles back.
  */
 function leave(p: Parts, play: Play) {
-  // The pill is tugged toward the mascot from its left edge, then wobbles back.
-  const tug: Array<[number, string]> = [
-    [0, '1 1'],
-    [0.12, '1.04 0.99'],
-    [0.38, '1.15 0.94'],
-    [0.5, '1.17 0.93'],
-    [0.64, '0.95 1.05'],
-    [0.78, '1.02 0.99'],
-    [0.9, '0.995 1.005'],
-    [1, '1 1'],
-  ];
-  play(p.island, tug.map(([offset, scale]) => ({ offset, scale })), { duration: 800, easing: 'ease-in-out' });
-  // The lens swells in around the mascot, rides with it, and pops.
-  play(
-    p.lens,
+  squash(
+    p,
+    play,
     [
-      { offset: 0, opacity: 0, scale: '0.8' },
-      { offset: 0.14, opacity: 1, scale: '1' },
-      { offset: 0.58, opacity: 1, scale: '1' },
-      { offset: 0.8, opacity: 0.8, scale: '1.06' },
-      { offset: 1, opacity: 0, scale: '1.12' },
+      [0, 1, 1],
+      [0.14, 1.07, 0.97],
+      [0.4, 1.26, 0.88],
+      [0.52, 1.3, 0.86],
+      [0.64, 0.9, 1.1],
+      [0.78, 1.04, 0.98],
+      [0.9, 0.99, 1.01],
+      [1, 1, 1],
     ],
-    { duration: 800, easing: 'ease-in-out', fill: 'both' },
+    780,
+  );
+  play(
+    p.root.querySelector('.goo-blob'),
+    [
+      { offset: 0, opacity: 1, scale: '1' },
+      { offset: 0.62, opacity: 1, scale: '1' },
+      { offset: 0.8, opacity: 0.85, scale: '0.8' },
+      { offset: 1, opacity: 0, scale: '0.3' },
+    ],
+    { duration: 900, easing: 'ease-in-out', fill: 'both' },
   );
   play(
     p.fx,
     [
       { offset: 0, transform: 'scale(1, 1)' },
-      { offset: 0.22, transform: 'scale(0.9, 1.1)' },
-      { offset: 0.5, transform: 'scale(1.08, 0.94)' },
+      { offset: 0.22, transform: 'scale(0.86, 1.15)' },
+      { offset: 0.5, transform: 'scale(1.1, 0.92)' },
       { offset: 0.74, transform: 'scale(0.98, 1.03)' },
       { offset: 1, transform: 'scale(1, 1)' },
     ],
-    { duration: 800, easing: 'ease-in-out' },
+    { duration: 780, easing: 'ease-in-out' },
   );
 }
 
