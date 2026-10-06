@@ -21,6 +21,8 @@ export interface IsletClient {
   setSettings(patch: Partial<Settings>): Promise<void>;
   getConfig(): Promise<ConfigStatus | null>;
   setConfig(patch: ConfigPatch): Promise<ConfigStatus>;
+  /** Sends one tiny request to the selected model and reports whether it answered. */
+  testConnection(): Promise<{ ok: boolean; message: string }>;
   pollNow(): Promise<void>;
   simulate(scenario: Scenario): Promise<void>;
   dispose(): void;

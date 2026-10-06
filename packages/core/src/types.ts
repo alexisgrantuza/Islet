@@ -3,7 +3,8 @@ export type Priority = 'low' | 'normal' | 'high';
 export type TaskStatus = 'open' | 'done' | 'dismissed';
 export type TaskOrigin = 'manual' | 'note';
 export type CompletedBy = 'user' | 'integration';
-export type AgentName = 'claude' | 'offline';
+/** `claude` is Anthropic's API; `llm` is any OpenAI-compatible endpoint, hosted or local. */
+export type AgentName = 'claude' | 'llm' | 'offline';
 
 export interface StreakState {
   current: number;
@@ -135,10 +136,23 @@ export interface ActivityItem {
 export const MOTION_STYLES = ['random', 'suck', 'slash', 'punch', 'simple'] as const;
 export type MotionStyle = (typeof MOTION_STYLES)[number];
 
+/** What the island does when nothing has happened for a while. */
+export const IDLE_BEHAVIORS = ['stay', 'shrink', 'hide'] as const;
+export type IdleBehavior = (typeof IDLE_BEHAVIORS)[number];
+
 export interface Settings {
   timezone: string;
   professionalMode: boolean;
   motion: MotionStyle;
+  /** Play a short built-in chime with each message. */
+  sound: boolean;
+  /** 0 to 1. */
+  soundVolume: number;
+  /** Also show important messages as desktop notifications when the island is not open. */
+  banners: boolean;
+  idle: IdleBehavior;
+  /** Seconds of quiet before the island dozes off (and, when hiding, slides away a few seconds later). */
+  idleSeconds: number;
   focusMode: boolean;
   /** Local hour (0-23) after which a streak-at-risk reminder may fire; -1 disables it. */
   streakReminderHour: number;
@@ -215,8 +229,14 @@ export type EngineEvent =
 export type ConfigSource = 'env' | 'file' | null;
 
 /** What the settings screen may know about connections; secrets themselves never leave the service. */
+export type LlmProvider = 'anthropic' | 'openai-compatible';
+
 export interface ConfigStatus {
+  /** Which connection reads notes. The other one is kept so switching back needs no re-entry. */
+  provider: LlmProvider;
   anthropic: { configured: boolean; source: ConfigSource; model: string; lastError?: string };
+  /** Any OpenAI-compatible server: OpenAI, OpenRouter, Groq, Ollama, LM Studio, vLLM and others. */
+  llm: { configured: boolean; source: ConfigSource; baseUrl?: string; model?: string; hasKey: boolean; lastError?: string };
   github: { configured: boolean; source: ConfigSource; login?: string; lastError?: string };
   calendar: { configured: boolean; source: ConfigSource; lastError?: string };
   dataDir: string;
@@ -224,6 +244,10 @@ export interface ConfigStatus {
 
 /** A string sets a value; null removes the stored one. */
 export interface ConfigPatch {
+  provider?: LlmProvider;
+  llmBaseUrl?: string | null;
+  llmApiKey?: string | null;
+  llmModel?: string | null;
   anthropicApiKey?: string | null;
   githubToken?: string | null;
   icalUrl?: string | null;

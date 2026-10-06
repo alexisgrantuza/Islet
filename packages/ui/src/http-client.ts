@@ -81,6 +81,10 @@ export class HttpClient implements IsletClient {
     return this.request<ConfigStatus>('PUT', '/api/config', patch);
   }
 
+  testConnection(): Promise<{ ok: boolean; message: string }> {
+    return this.request<{ ok: boolean; message: string }>('POST', '/api/config/test');
+  }
+
   async pollNow(): Promise<void> {
     await this.request('POST', '/api/poll');
   }

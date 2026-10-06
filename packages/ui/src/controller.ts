@@ -3,10 +3,15 @@ import type { IslandNotification, Mood, NotificationAction, Snapshot } from '@is
 import type { IsletClient } from './client';
 import { desktop } from './desktop';
 import { reducedMotion } from './motion';
+import { chimeFor, playChime, unlockAudio } from './sound';
 import { NotificationQueue, isStale } from './notify-queue';
 
 export type Tab = 'tasks' | 'notes' | 'activity' | 'settings';
 export type IslandMode = 'collapsed' | 'notify' | 'panel';
+/** How long since the island last had something to say: awake, dozing in a smaller pill, or slid away behind the screen edge. */
+export type IdleLevel = 'awake' | 'drowsy' | 'away';
+/** After dozing, a hiding island waits this long before it slides away. */
+const SLIDE_AWAY_AFTER_MS = 5000;
 export interface Burst {
   id: number;
   big: boolean;
@@ -14,6 +19,20 @@ export interface Burst {
 
 const MIN_BUSY_MS = 750;
 const GAP_BETWEEN_NOTIFICATIONS_MS = 380;
+
+function showBanner(text: string): void {
+  if (desktop) {
+    desktop.notify('Islet', text);
+    return;
+  }
+  if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+    try {
+      new Notification('Islet', { body: text, silent: true });
+    } catch {
+      /* some browsers only allow this from a service worker */
+    }
+  }
+}
 
 export function tabFor(n: IslandNotification): Tab {
   if (n.kind === 'digest') return 'activity';
@@ -32,6 +51,9 @@ export interface IslandController {
   online: boolean;
   error: string | null;
   burst: Burst | null;
+  /** Messages that came and went while you were not looking. Cleared when the panel opens. */
+  unread: number;
+  idle: IdleLevel;
   setTab(tab: Tab): void;
   openPanel(tab?: Tab): void;
   closePanel(): void;
@@ -54,6 +76,10 @@ export function useIslandController(client: IsletClient): IslandController {
   const [online, setOnline] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [burst, setBurst] = useState<Burst | null>(null);
+  const [unread, setUnread] = useState(0);
+  const [idle, setIdle] = useState<IdleLevel>('awake');
+  const idleRef = useRef<IdleLevel>('awake');
+  idleRef.current = idle;
 
   const snapshotRef = useRef(snapshot);
   const queue = useRef(new NotificationQueue());
@@ -76,6 +102,11 @@ export function useIslandController(client: IsletClient): IslandController {
     const settings = snapshotRef.current?.state.settings;
     if (next.confetti && settings && !settings.professionalMode && !reducedMotion()) {
       setBurst({ id: ++burstId.current, big: next.ttlMs > 6000 });
+    }
+    if (settings && !settings.focusMode) {
+      if (settings.sound) playChime(chimeFor(next), settings.soundVolume);
+      // Someone who is not looking at the island gets a desktop banner for anything that needs them.
+      if (settings.banners && next.priority >= 2 && (idleRef.current !== 'awake' || document.hidden)) showBanner(next.text);
     }
   }, []);
 
@@ -123,7 +154,11 @@ export function useIslandController(client: IsletClient): IslandController {
     if (!current || current.ttlMs === 0 || hover || busyLabel) return;
     const target = current;
     const started = Date.now();
-    const timer = window.setTimeout(dismiss, Math.max(0, remaining.current));
+    const timer = window.setTimeout(() => {
+      // It ran out without being answered, so it waits in the unread count.
+      if (!panelOpenRef.current) setUnread((n) => n + 1);
+      dismiss();
+    }, Math.max(0, remaining.current));
     return () => {
       window.clearTimeout(timer);
       if (currentRef.current === target) remaining.current -= Date.now() - started;
@@ -151,11 +186,19 @@ export function useIslandController(client: IsletClient): IslandController {
     window.addEventListener('keydown', onKey);
     window.addEventListener('pointerdown', onDown);
     window.addEventListener('blur', onBlur);
-    const offToggle = desktop?.onTogglePanel(() => setPanelOpen((open) => !open));
+    const offToggle = desktop?.onTogglePanel(() => {
+      setUnread(0);
+      setPanelOpen((open) => !open);
+    });
+    const unlock = () => unlockAudio();
+    window.addEventListener('pointerdown', unlock, { once: true });
+    window.addEventListener('keydown', unlock, { once: true });
     return () => {
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('pointerdown', onDown);
       window.removeEventListener('blur', onBlur);
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
       offToggle?.();
     };
   }, [dismiss]);
@@ -167,12 +210,33 @@ export function useIslandController(client: IsletClient): IslandController {
     desktop?.setFocusable(panelOpen);
   }, [panelOpen, hover]);
 
+  // Quiet for a while: doze off, then (if asked to) slide away. Anything happening or any hover wakes it.
+  const idleMode = snapshot?.state.settings.idle ?? 'stay';
+  const idleSeconds = snapshot?.state.settings.idleSeconds ?? 30;
+  const engaged = Boolean(current || busyLabel || panelOpen || hover || error);
+  useEffect(() => {
+    if (engaged || idleMode === 'stay') {
+      setIdle('awake');
+      return;
+    }
+    const doze = window.setTimeout(() => setIdle('drowsy'), idleSeconds * 1000);
+    const slide = idleMode === 'hide' ? window.setTimeout(() => setIdle('away'), idleSeconds * 1000 + SLIDE_AWAY_AFTER_MS) : undefined;
+    return () => {
+      window.clearTimeout(doze);
+      window.clearTimeout(slide);
+    };
+  }, [engaged, idleMode, idleSeconds]);
+
   const openPanel = useCallback((next?: Tab) => {
     if (next) setTab(next);
+    setUnread(0);
     setPanelOpen(true);
   }, []);
   const closePanel = useCallback(() => setPanelOpen(false), []);
-  const togglePanel = useCallback(() => setPanelOpen((open) => !open), []);
+  const togglePanel = useCallback(() => {
+    setUnread(0);
+    setPanelOpen((open) => !open);
+  }, []);
   const report = useCallback((e: unknown) => setError(e instanceof Error ? e.message : String(e)), []);
   const clearError = useCallback(() => setError(null), []);
 
@@ -198,7 +262,7 @@ export function useIslandController(client: IsletClient): IslandController {
 
   const settings = snapshot?.state.settings;
   const mode: IslandMode = panelOpen ? 'panel' : busyLabel || current ? 'notify' : 'collapsed';
-  const mood: Mood = settings?.focusMode ? 'sleeping' : busyLabel ? 'thinking' : current ? current.mood : 'idle';
+  const mood: Mood = settings?.focusMode ? 'sleeping' : busyLabel ? 'thinking' : current ? current.mood : idle !== 'awake' ? 'sleeping' : 'idle';
 
   return {
     snapshot,
@@ -211,6 +275,8 @@ export function useIslandController(client: IsletClient): IslandController {
     online,
     error,
     burst,
+    unread,
+    idle,
     setTab,
     openPanel,
     closePanel,

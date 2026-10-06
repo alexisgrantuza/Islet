@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { BrowserWindow, Menu, Tray, app, globalShortcut, ipcMain, nativeImage, screen, session } from 'electron';
+import { BrowserWindow, Menu, Notification, Tray, app, globalShortcut, ipcMain, nativeImage, screen, session } from 'electron';
 import { createService } from '@islet/server';
 import type { Service } from '@islet/server';
 import { trayIconPng } from './icon';
@@ -53,6 +53,8 @@ function createWindow(running: Service): BrowserWindow {
       contextIsolation: true,
       sandbox: true,
       nodeIntegration: false,
+      // Chimes play without a click first; the page only ever plays its own short sounds.
+      autoplayPolicy: 'no-user-gesture-required',
       spellcheck: false,
       additionalArguments: [`--islet-api=${running.url}`, `--islet-token=${running.token}`],
     },
@@ -148,6 +150,13 @@ async function start(): Promise<void> {
     if (!owner(event.sender)) return;
     win!.setFocusable(focusable === true);
     if (focusable === true) win!.focus();
+  });
+  ipcMain.on('islet:notify', (event, title: unknown, body: unknown) => {
+    if (!owner(event.sender) || typeof title !== 'string' || typeof body !== 'string' || !Notification.isSupported()) return;
+    // The island plays its own chime, so the system one stays silent. Clicking the banner opens the panel.
+    const banner = new Notification({ title: title.slice(0, 80), body: body.slice(0, 240), silent: true });
+    banner.on('click', togglePanel);
+    banner.show();
   });
   ipcMain.on('islet:quit', (event) => {
     if (owner(event.sender)) app.quit();

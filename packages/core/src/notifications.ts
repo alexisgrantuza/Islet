@@ -150,8 +150,8 @@ export function degraded(v: Voice): NotificationDraft {
     kind: 'degraded',
     mood: 'chatty',
     text: v.professional
-      ? 'Claude is unreachable. Using basic task parsing for now.'
-      : "I can't reach Claude right now, so I'm using basic parsing for a bit.",
+      ? 'The AI connection is unreachable. Using basic task parsing for now.'
+      : "I can't reach the AI right now, so I'm using basic parsing for a bit.",
     priority: 0,
     ttlMs: 6000,
     confetti: false,

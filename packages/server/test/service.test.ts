@@ -313,3 +313,47 @@ describe('development mode', () => {
     expect(res.status).toBe(404);
   });
 });
+
+describe('any model provider', () => {
+  const chat = (content: string) => new Response(JSON.stringify({ choices: [{ message: { content } }] }), { status: 200 });
+
+  it('saves an OpenAI-compatible connection, tests it, and reads notes with it', async () => {
+    const requests: Array<{ url: string; body: any }> = [];
+    const fakeFetch = (async (url: string, init: RequestInit) => {
+      requests.push({ url: String(url), body: JSON.parse(String(init.body)) });
+      const wantsTasks = JSON.stringify(JSON.parse(String(init.body)).messages).includes('<note');
+      return chat(wantsTasks ? JSON.stringify({ summary: 'One task.', tasks: [{ title: 'Email Dana', effort: 'S', priority: 'normal' }] }) : 'OK');
+    }) as unknown as typeof fetch;
+    const { service } = await boot({ fetch: fakeFetch });
+    const call = client(service);
+
+    expect((await call('POST', '/api/config/test')).json).toMatchObject({ ok: false });
+    expect((await call('PUT', '/api/config', { provider: 'openai-compatible', llmBaseUrl: 'ftp://nope' })).status).toBe(400);
+
+    const saved = await call('PUT', '/api/config', { provider: 'openai-compatible', llmBaseUrl: 'http://localhost:11434/v1/', llmModel: 'llama3.1:8b' });
+    expect(saved.json.provider).toBe('openai-compatible');
+    expect(saved.json.llm).toMatchObject({ configured: true, baseUrl: 'http://localhost:11434/v1', model: 'llama3.1:8b', hasKey: false });
+
+    const tested = await call('POST', '/api/config/test');
+    expect(tested.json.ok).toBe(true);
+    expect(tested.json.message).toMatch(/llama3\.1:8b answered/);
+    expect(requests[0]!.url).toBe('http://localhost:11434/v1/chat/completions');
+
+    const noted = await call('POST', '/api/notes', { title: 'Sync', text: 'We should email Dana the notes.' });
+    expect(noted.status).toBe(200);
+    expect(noted.json.snapshot.runtime.agentMode).toBe('llm');
+    expect(noted.json.snapshot.state.tasks.map((t: any) => t.title)).toContain('Email Dana');
+  });
+
+  it('falls back to the offline parser and says why when the local server is down', async () => {
+    const down = (async () => {
+      throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNREFUSED' } });
+    }) as unknown as typeof fetch;
+    const { service } = await boot({ fetch: down });
+    const call = client(service);
+    await call('PUT', '/api/config', { provider: 'openai-compatible', llmBaseUrl: 'http://localhost:11434/v1', llmModel: 'llama3.1' });
+    const noted = await call('POST', '/api/notes', { title: 'Sync', text: '- [ ] Email Dana' });
+    expect(noted.json.snapshot.runtime.agentMode).toBe('offline');
+    expect((await call('GET', '/api/config')).json.llm.lastError).toBe('Nothing is listening at localhost:11434. Is the server running?');
+  });
+});

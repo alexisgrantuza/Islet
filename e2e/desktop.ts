@@ -41,7 +41,7 @@ try {
     const b = (window as any).islet;
     return { keys: Object.keys(b).sort(), platform: b.platform, hasToken: b.token.length > 10, api: b.apiBase, node: typeof (window as any).require, process: typeof (window as any).process };
   });
-  assert.deepEqual(bridge.keys, ['apiBase', 'onTogglePanel', 'platform', 'quit', 'setFocusable', 'setInteractive', 'token']);
+  assert.deepEqual(bridge.keys, ['apiBase', 'notify', 'onTogglePanel', 'platform', 'quit', 'setFocusable', 'setInteractive', 'token']);
   assert.equal(bridge.hasToken, true);
   assert.match(bridge.api, /^http:\/\/127\.0\.0\.1:\d+$/);
   assert.equal(bridge.node, 'undefined', 'the page has no Node access');

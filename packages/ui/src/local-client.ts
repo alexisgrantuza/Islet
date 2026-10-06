@@ -83,6 +83,10 @@ export class LocalClient implements IsletClient {
     throw new Error('Connections can be set up in the desktop app.');
   }
 
+  async testConnection(): Promise<{ ok: boolean; message: string }> {
+    return { ok: false, message: 'The demo has no model connection. Run the desktop app or the local service to connect one.' };
+  }
+
   async pollNow(): Promise<void> {}
 
   async simulate(scenario: Scenario): Promise<void> {

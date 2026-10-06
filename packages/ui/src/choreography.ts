@@ -19,6 +19,8 @@ export interface View {
 
 /** The pill stretches and lets go of the mascot before it opens. */
 const LEAVE_EXPAND_MS = 520;
+/** A dozing island opens up (and an away one slides back down) before the mascot leaves it. */
+const WAKE_MS = 320;
 /** A short wait before re-entering, so a queued message can take over without a hop out and in. */
 const DWELL_MS = 450;
 /** Time for the island to fold back into a pill and the mascot to reach the front of it. */
@@ -38,11 +40,13 @@ function pickStyle(chosen: MotionStyle): EnterStyle {
   return lastStyle;
 }
 
-export function useChoreography(target: IslandMode, rootRef: RefObject<HTMLElement | null>, motion: MotionStyle = 'random'): View {
+export function useChoreography(target: IslandMode, rootRef: RefObject<HTMLElement | null>, motion: MotionStyle = 'random', asleep = false): View {
   const [view, setView] = useState<View>({ shown: target, slot: slotFor(target), fx: null });
   const viewRef = useRef(view);
   viewRef.current = view;
   const timers = useRef<number[]>([]);
+  /** Whether the island was dozing or away a moment ago, so a message that wakes it can wait for it to open its eyes. */
+  const wasAsleep = useRef(asleep);
   const animations = useRef<Animation[]>([]);
 
   useEffect(() => {
@@ -75,10 +79,13 @@ export function useChoreography(target: IslandMode, rootRef: RefObject<HTMLEleme
       set({ shown: 'panel', slot: 'dock', fx: null });
     } else if (target === 'notify') {
       if (current.shown === 'collapsed' && current.slot === 'pill') {
-        set({ fx: 'leaving', slot: 'side' });
-        leave(parts(), play);
-        at(LEAVE_EXPAND_MS, () => set({ shown: 'notify' }));
-        at(LEAVE_EXPAND_MS + 420, () => set({ fx: null }));
+        const wake = wasAsleep.current ? WAKE_MS : 0;
+        at(wake, () => {
+          set({ fx: 'leaving', slot: 'side' });
+          leave(parts(), play);
+        });
+        at(wake + LEAVE_EXPAND_MS, () => set({ shown: 'notify' }));
+        at(wake + LEAVE_EXPAND_MS + 420, () => set({ fx: null }));
       } else {
         set({ shown: 'notify', slot: 'side', fx: null });
       }
@@ -96,6 +103,10 @@ export function useChoreography(target: IslandMode, rootRef: RefObject<HTMLEleme
     }
     return clear;
   }, [target, rootRef, motion]);
+
+  useEffect(() => {
+    wasAsleep.current = asleep;
+  });
 
   return view;
 }

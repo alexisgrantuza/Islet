@@ -9,6 +9,8 @@ import { FlameIcon } from './icons';
 import { Panel } from './Panel';
 
 const WIDTH = { collapsed: 188, notify: 352, panel: 444 } as const;
+/** The pill when dozing: just the mascot. */
+const DROWSY_WIDTH = 64;
 const COLLAPSED_HEIGHT = 40;
 const PANEL_HEIGHT = 596;
 
@@ -20,7 +22,10 @@ export function Island({ c, client }: { c: IslandController; client: IsletClient
   const stage = snapshot?.derived.stage ?? 1;
 
   const root = useRef<HTMLDivElement>(null);
-  const { shown, slot, fx } = useChoreography(c.mode, root, snapshot?.state.settings.motion ?? 'random');
+  const { shown, slot, fx } = useChoreography(c.mode, root, snapshot?.state.settings.motion ?? 'random', c.idle !== 'awake');
+  /** Only a resting pill dozes or hides; anything else is awake by definition. */
+  const resting = shown === 'collapsed' && slot === 'pill' && !fx && c.mode === 'collapsed';
+  const idle = resting ? c.idle : 'awake';
   const measure = useRef<HTMLDivElement>(null);
   const [noticeHeight, setNoticeHeight] = useState(92);
   const [viewportHeight, setViewportHeight] = useState(window.innerHeight);
@@ -43,7 +48,7 @@ export function Island({ c, client }: { c: IslandController; client: IsletClient
   if (live) lastContent.current = live;
   const content = live ?? lastContent.current;
 
-  const width = WIDTH[shown];
+  const width = idle !== 'awake' ? DROWSY_WIDTH : WIDTH[shown];
   const height = shown === 'collapsed' ? COLLAPSED_HEIGHT : shown === 'notify' ? noticeHeight : Math.min(PANEL_HEIGHT, viewportHeight - 24);
 
   return (
@@ -53,10 +58,13 @@ export function Island({ c, client }: { c: IslandController; client: IsletClient
       data-mode={shown}
       data-slot={slot}
       data-fx={fx ?? undefined}
+      data-idle={idle !== 'awake' ? idle : undefined}
       data-mood={c.mood}
       data-calm={calm ? 'true' : undefined}
       style={{ '--w': `${width}px`, '--h': `${height}px` }}
     >
+    {/* A strip along the top edge that wakes a hidden island; the island itself is mostly off-screen. */}
+    <div class="wake-zone" onPointerEnter={() => c.setHover(true)} onPointerLeave={() => c.setHover(false)} aria-hidden="true" />
     <Liquid />
     <div class="island" onPointerEnter={() => c.setHover(true)} onPointerLeave={() => c.setHover(false)}>
 
@@ -106,6 +114,11 @@ function Pill({ c, inert }: { c: IslandController; inert: boolean }) {
       inert={inert}
     >
       <span class="pill-level">{asleep ? 'Focus' : `Lv ${d?.level ?? 1}`}</span>
+      {c.unread > 0 && (
+        <span class="pill-unread" aria-label={`${c.unread} missed`}>
+          {c.unread > 9 ? '9+' : c.unread}
+        </span>
+      )}
       <span class="pill-bar" aria-hidden="true">
         <i style={{ width: `${Math.round((d?.levelProgress.fraction ?? 0) * 100)}%` }} />
       </span>

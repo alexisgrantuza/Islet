@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
-import { MOTION_STYLES } from '@islet/core';
-import type { MotionStyle, Settings } from '@islet/core';
+import { IDLE_BEHAVIORS, MOTION_STYLES } from '@islet/core';
+import type { IdleBehavior, MotionStyle, Settings } from '@islet/core';
 import type { ConfigPatch, ConfigStatus } from '../../client';
 import { desktop } from '../../desktop';
-import { BranchIcon, BriefcaseIcon, CalendarIcon, ClockIcon, KeyIcon, MoonIcon, SlidersIcon, SparkleIcon } from '../icons';
+import { BellIcon, BranchIcon, BriefcaseIcon, CalendarIcon, ChevronUpIcon, ClockIcon, KeyIcon, MoonIcon, SlidersIcon, SparkleIcon, VolumeIcon } from '../icons';
+import { playChime, unlockAudio } from '../../sound';
+import { AiConnection } from './AiConnection';
 import type { TabProps } from './types';
 
 const BOLDNESS = {
@@ -13,6 +15,20 @@ const BOLDNESS = {
   bold: { autoCompleteAt: 0.7, askAt: 0.4 },
 } as const;
 type Boldness = keyof typeof BOLDNESS;
+
+const IDLE_LABEL: Record<IdleBehavior, string> = {
+  stay: 'Stay visible',
+  shrink: 'Doze in a small pill',
+  hide: 'Slide away',
+};
+
+const IDLE_DELAYS: Array<[number, string]> = [
+  [15, '15 seconds'],
+  [30, '30 seconds'],
+  [60, '1 minute'],
+  [120, '2 minutes'],
+  [300, '5 minutes'],
+];
 
 const MOTION_LABEL: Record<MotionStyle, string> = {
   random: 'Surprise me',
@@ -106,6 +122,96 @@ export function SettingsTab({ snapshot, client, report }: TabProps) {
         </label>
       </section>
 
+      <section aria-label="Sound and notifications">
+        <h3 class="section-title">Sound and notifications</h3>
+        <Toggle
+          icon={<VolumeIcon size={16} />}
+          label="Sound"
+          description="A short chime with each message, different for done, question and warning. Focus mode keeps it quiet."
+          checked={settings.sound}
+          onChange={(sound) => {
+            unlockAudio();
+            update({ sound });
+          }}
+        />
+        {settings.sound && (
+          <div class="setting-row volume-row">
+            <span class="setting-icon spacer" aria-hidden="true" />
+            <label class="setting-text" for="volume">
+              <strong>Volume</strong>
+            </label>
+            <input
+              id="volume"
+              type="range"
+              min="0.1"
+              max="1"
+              step="0.05"
+              value={settings.soundVolume}
+              onChange={(e) => update({ soundVolume: Number((e.target as HTMLInputElement).value) })}
+              aria-label="Volume"
+            />
+            <button
+              type="button"
+              class="btn btn-ghost btn-small"
+              onClick={() => {
+                unlockAudio();
+                playChime('done', settings.soundVolume);
+              }}
+            >
+              Play
+            </button>
+          </div>
+        )}
+        <Toggle
+          icon={<BellIcon size={16} />}
+          label="Desktop banners"
+          description="Show urgent messages as a system notification when you are not looking at the island."
+          checked={settings.banners}
+          onChange={(banners) => {
+            if (banners && !desktop && typeof Notification !== 'undefined' && Notification.permission === 'default') void Notification.requestPermission();
+            update({ banners });
+          }}
+        />
+      </section>
+
+      <section aria-label="When idle">
+        <h3 class="section-title">When idle</h3>
+        <label class="setting-row">
+          <span class="setting-icon">
+            <ChevronUpIcon size={16} />
+          </span>
+          <span class="setting-text">
+            <strong>When nothing is happening</strong>
+            <small>The mascot dozes off in a smaller pill. Slide away tucks the island behind the top edge, and a hover or any message brings it back.</small>
+          </span>
+          <select value={settings.idle} onChange={(e) => update({ idle: (e.target as HTMLSelectElement).value as IdleBehavior })}>
+            {IDLE_BEHAVIORS.map((b) => (
+              <option key={b} value={b}>
+                {IDLE_LABEL[b]}
+              </option>
+            ))}
+          </select>
+        </label>
+        {settings.idle !== 'stay' && (
+          <label class="setting-row">
+            <span class="setting-icon">
+              <ClockIcon size={16} />
+            </span>
+            <span class="setting-text">
+              <strong>After</strong>
+            </span>
+            <select value={String(settings.idleSeconds)} onChange={(e) => update({ idleSeconds: Number((e.target as HTMLSelectElement).value) })}>
+              {IDLE_DELAYS.some(([s]) => s === settings.idleSeconds) ? null : <option value={settings.idleSeconds}>{settings.idleSeconds} seconds</option>}
+              {IDLE_DELAYS.map(([s, label]) => (
+                <option key={s} value={s}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+      </section>
+
       <section aria-label="Behaviour">
         <h3 class="section-title">Behaviour</h3>
         <label class="setting-row">
@@ -154,8 +260,8 @@ export function SettingsTab({ snapshot, client, report }: TabProps) {
         ) : (
           loaded && (
             <p class="muted-note">
-              You are in the browser demo: everything runs here with the offline parser and sample data. In the desktop app you can connect Claude, GitHub and Google
-              Calendar.
+              You are in the browser demo: everything runs here with the offline parser and sample data. In the desktop app you can connect a model (Claude, or any
+              local or hosted one), GitHub and Google Calendar.
             </p>
           )
         )}
@@ -211,7 +317,7 @@ function Connections({
   client: TabProps['client'];
   report: TabProps['report'];
 }) {
-  const [drafts, setDrafts] = useState({ anthropicApiKey: '', githubToken: '', icalUrl: '' });
+  const [drafts, setDrafts] = useState({ anthropicApiKey: '', llmApiKey: '', githubToken: '', icalUrl: '' });
   const [saving, setSaving] = useState(false);
   const [checked, setChecked] = useState(false);
 
@@ -241,47 +347,7 @@ function Connections({
 
   return (
     <div class="connections">
-      <div class="connection">
-        <div class="connection-head">
-          <span class="connection-icon">
-            <SparkleIcon size={14} />
-          </span>
-          <strong>Claude</strong>
-          <span class={`status ${config.anthropic.configured ? 'ok' : ''}`}>
-            {config.anthropic.configured ? `Connected${config.anthropic.source === 'env' ? ' (environment)' : ''}` : 'Offline parser'}
-          </span>
-        </div>
-        <p>Reads your notes and decides whether events mean a task is done.</p>
-        <form
-          class="inline-form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (drafts.anthropicApiKey.trim()) void save({ anthropicApiKey: drafts.anthropicApiKey.trim() }, 'anthropicApiKey');
-          }}
-        >
-          {field('anthropicApiKey', config.anthropic.configured ? 'Replace API key' : 'Anthropic API key')}
-          <button type="submit" class="btn btn-primary" disabled={saving || !drafts.anthropicApiKey.trim()}>
-            Save
-          </button>
-          {config.anthropic.source === 'file' && (
-            <button type="button" class="btn btn-ghost" disabled={saving} onClick={() => void save({ anthropicApiKey: null })}>
-              Remove
-            </button>
-          )}
-        </form>
-        <label class="select-row">
-          <span>Model</span>
-          <select value={config.anthropic.model} onChange={(e) => void save({ model: (e.target as HTMLSelectElement).value })}>
-            {MODELS.some((m) => m.id === config.anthropic.model) ? null : <option value={config.anthropic.model}>{config.anthropic.model}</option>}
-            {MODELS.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <small>Your key stays on this computer and is only sent to Anthropic.</small>
-      </div>
+      <AiConnection config={config} saving={saving} save={save} client={client} report={report} onChange={onChange} />
 
       <div class="connection">
         <div class="connection-head">

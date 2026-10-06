@@ -2,6 +2,7 @@ import { useRef, useState } from 'preact/hooks';
 import { MAX_NOTE_CHARS } from '@islet/core';
 import type { Note, Snapshot } from '@islet/core';
 import { relativeTime } from '../../format';
+import { SAMPLE_NOTES } from '../../samples';
 import { NoteIcon, UploadIcon, XIcon } from '../icons';
 import type { TabProps } from './types';
 
@@ -23,7 +24,8 @@ export function NotesTab({ snapshot, client, report }: TabProps) {
   const [sending, setSending] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const busy = sending || snapshot.runtime.agentBusy;
-  const smart = snapshot.runtime.agentMode === 'claude';
+  const mode = snapshot.runtime.agentMode;
+  const smart = mode !== 'offline';
 
   async function loadFile(file: File) {
     if (file.size > MAX_FILE_BYTES) return report(new Error('That file is over 1 MB. Paste the relevant part instead.'));
@@ -34,6 +36,14 @@ export function NotesTab({ snapshot, client, report }: TabProps) {
     setFileName(file.name);
     setTitle('');
   }
+
+  const useSample = (id: string) => {
+    const sample = SAMPLE_NOTES.find((s) => s.id === id);
+    if (!sample) return;
+    setTitle(sample.title);
+    setText(sample.text);
+    setFileName(undefined);
+  };
 
   const clear = () => {
     setText('');
@@ -82,6 +92,14 @@ export function NotesTab({ snapshot, client, report }: TabProps) {
       onDrop={drop}
     >
       <form class="composer" onSubmit={send}>
+        <div class="samples" role="group" aria-label="Sample notes">
+          <span>Try a sample</span>
+          {SAMPLE_NOTES.map((sample) => (
+            <button key={sample.id} type="button" class="chip-btn" onClick={() => useSample(sample.id)}>
+              {sample.label}
+            </button>
+          ))}
+        </div>
         <input
           type="text"
           class="composer-title"
@@ -121,8 +139,8 @@ export function NotesTab({ snapshot, client, report }: TabProps) {
           <button type="button" class="btn btn-ghost" onClick={() => fileInput.current?.click()}>
             <UploadIcon size={14} /> Choose file
           </button>
-          <span class="agent-line" title={smart ? 'Notes are sent to Claude for reading.' : 'Add an Anthropic API key in Settings for smarter reading.'}>
-            <span class={`agent-dot ${smart ? 'ok' : ''}`} /> {smart ? 'Claude is reading' : 'Offline parser'}
+          <span class="agent-line" title={smart ? (mode === 'claude' ? 'Notes are sent to Claude for reading.' : 'Notes are sent to the model you connected in Settings.') : 'Connect a model in Settings for smarter reading.'}>
+            <span class={`agent-dot ${smart ? 'ok' : ''}`} /> {mode === 'claude' ? 'Claude is reading' : mode === 'llm' ? 'Your model is reading' : 'Offline parser'}
           </span>
           <button type="submit" class="btn btn-primary" disabled={!text.trim() || busy}>
             {busy ? 'Reading…' : 'Extract tasks'}

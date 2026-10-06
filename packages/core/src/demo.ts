@@ -22,7 +22,7 @@ export const SCENARIOS: Array<{ id: Scenario; label: string; hint: string }> = [
   { id: 'deadline', label: 'Deadline approaching', hint: 'Alert state' },
   { id: 'streak-risk', label: 'Streak at risk', hint: 'Evening nudge' },
   { id: 'level-up', label: 'Level up', hint: 'Mascot evolves' },
-  { id: 'degraded', label: 'Claude unreachable', hint: 'Falls back to offline parsing' },
+  { id: 'degraded', label: 'AI unreachable', hint: 'Falls back to offline parsing' },
 ];
 
 export const SAMPLE_NOTE = `# Acme kickoff

@@ -137,8 +137,8 @@ button { padding: 0; font: inherit; color: inherit; }
 
 /* ---------- the mascot ---------- */
 .mascot-slot {
-  --mx: -67px;
-  --my: 21px;
+  --mx: -71px;
+  --my: 20px;
   --ms: 0.4;
   position: absolute;
   top: 0;
@@ -161,7 +161,8 @@ button { padding: 0; font: inherit; color: inherit; }
   filter: drop-shadow(0 0 0 transparent);
 }
 .mascot-fx { position: relative; }
-.mascot-slot .mascot { position: absolute; left: -32px; top: -37px; }
+/* The drawing's body and feet sit about 9px below the middle of its box; shifting it up puts what you see on the slot's centre. */
+.mascot-slot .mascot { position: absolute; left: -32px; top: -46px; }
 
 .cluster[data-slot='side'] .mascot-slot {
   --mx: calc(min(var(--w), 100vw - 32px) / -2 - 48px);
@@ -172,8 +173,8 @@ button { padding: 0; font: inherit; color: inherit; }
 .cluster[data-slot='side'] .mascot-y { filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.5)); }
 .cluster[data-slot='dock'] .mascot-slot { --mx: -176px; --my: 41px; --ms: 0.72; }
 /* Waiting just outside the pill, and touching it when the punch lands. */
-.cluster[data-slot='near'] .mascot-slot { --mx: -138px; --my: 21px; --ms: 0.95; }
-.cluster[data-slot='strike'] .mascot-slot { --mx: -100px; --my: 21px; --ms: 0.8; }
+.cluster[data-slot='near'] .mascot-slot { --mx: -138px; --my: 20px; --ms: 0.95; }
+.cluster[data-slot='strike'] .mascot-slot { --mx: -100px; --my: 20px; --ms: 0.8; }
 .cluster[data-slot='near'] .mascot-y,
 .cluster[data-slot='strike'] .mascot-y { filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.45)); }
 /* On a narrow screen there is no room beside the island, so the mascot overlaps its leading edge. */
@@ -710,3 +711,39 @@ input[role='switch']:focus-visible + .switch { outline: 2px solid var(--accent);
 .gallery-cell { display: grid; place-items: center; height: 124px; border-radius: 18px; background: #000; }
 .gallery-row { display: flex; flex-wrap: wrap; gap: 22px; }
 .gallery-mini { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 16px 18px; border-radius: 18px; background: #000; color: var(--ink-2); font-size: 11px; }
+
+/* ---------- notes: samples ---------- */
+.samples { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--ink-3); font-size: 11.5px; }
+.chip-btn { height: 24px; padding: 0 10px; border: 0; border-radius: 999px; background: var(--surface-2); color: var(--ink-2); font-size: 11.5px; font-weight: 600; cursor: pointer; transition: background 0.15s ease, color 0.15s ease; }
+.chip-btn:hover { background: var(--surface-3); color: var(--ink); }
+
+/* ---------- AI connection ---------- */
+.segmented { display: flex; gap: 2px; padding: 3px; border-radius: 11px; background: var(--surface-2); }
+.segment { flex: 1; height: 28px; border: 0; border-radius: 8px; background: transparent; color: var(--ink-3); font-size: 12.5px; font-weight: 600; cursor: pointer; transition: background 0.15s ease, color 0.15s ease; }
+.segment:hover { color: var(--ink-2); }
+.segment[aria-checked='true'] { background: var(--surface-3); color: var(--ink); }
+.field { display: flex; flex-direction: column; gap: 4px; color: var(--ink-3); font-size: 11.5px; font-weight: 600; }
+.test-row { display: flex; align-items: center; gap: 10px; }
+.test-result { font-size: 12px; line-height: 1.35; }
+.test-result.ok { color: var(--good); }
+.test-result.bad, .error-line { color: var(--danger); }
+.error-line { font-size: 11.5px; }
+
+/* ---------- idle: doze, then slide away ---------- */
+.cluster { transition: translate 0.7s var(--spring-soft); }
+.pill-level, .pill-bar, .pill-streak, .pill-unread { transition: opacity 0.25s ease 0.1s; }
+.cluster[data-idle] .pill-level,
+.cluster[data-idle] .pill-bar,
+.cluster[data-idle] .pill-streak,
+.cluster[data-idle] .pill-unread { opacity: 0; transition-delay: 0s; transition-duration: 0.15s; }
+.cluster[data-idle][data-slot='pill'] .mascot-slot { --mx: 0px; --ms: 0.36; }
+/* Away: everything rides up behind the top edge and leaves a small tab you can still see and hover. */
+.cluster[data-idle='away'] { translate: 0 -34px; transition-duration: 0.9s; }
+.wake-zone { position: absolute; left: -110px; top: 0; width: 220px; height: 0; z-index: 6; pointer-events: none; }
+.cluster[data-idle='away'] .wake-zone { top: 34px; height: 18px; pointer-events: auto; }
+.pill-unread { display: inline-grid; place-items: center; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--accent); color: var(--accent-ink); font-size: 10px; font-weight: 800; font-variant-numeric: tabular-nums; }
+
+input[type='range'] { appearance: none; width: 110px; height: 4px; padding: 0; border: 0; border-radius: 4px; background: var(--surface-3); accent-color: var(--accent); }
+input[type='range']::-webkit-slider-thumb { appearance: none; width: 16px; height: 16px; border-radius: 50%; background: #f5f5f7; border: 0; cursor: pointer; }
+.volume-row { cursor: default; }
+.setting-icon.spacer { background: transparent; }

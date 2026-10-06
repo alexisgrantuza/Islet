@@ -3,7 +3,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 import { extname, join, normalize, sep } from 'node:path';
-import { EngineError, MOTION_STYLES, SCENARIOS, runScenario } from '@islet/core';
+import { EngineError, IDLE_BEHAVIORS, MOTION_STYLES, SCENARIOS, runScenario } from '@islet/core';
 import type { ActionId, ConfigPatch, ConfigStatus, Effort, Engine, NewTaskInput, Priority, Scenario, Settings, TaskPatch } from '@islet/core';
 import { ConfigError } from './config';
 
@@ -47,6 +47,7 @@ export interface HttpOptions {
   /** Secrets never pass through here; only whether they are set. */
   configStatus: () => ConfigStatus;
   updateConfig: (patch: ConfigPatch) => Promise<void>;
+  testConnection: () => Promise<{ ok: boolean; message: string }>;
   pollNow: () => Promise<void>;
   uiDir?: string | undefined;
   token: string;
@@ -242,6 +243,11 @@ export function startHttpServer(options: HttpOptions & { port: number; host: str
         define<Partial<Settings>>({
           professionalMode: flag(b.professionalMode, 'professionalMode'),
           motion: oneOf(b.motion, 'motion', MOTION_STYLES),
+          sound: flag(b.sound, 'sound'),
+          soundVolume: num(b.soundVolume, 'soundVolume'),
+          banners: flag(b.banners, 'banners'),
+          idle: oneOf(b.idle, 'idle', IDLE_BEHAVIORS),
+          idleSeconds: num(b.idleSeconds, 'idleSeconds'),
           focusMode: flag(b.focusMode, 'focusMode'),
           streakReminderHour: num(b.streakReminderHour, 'streakReminderHour'),
           autoCompleteAt: num(b.autoCompleteAt, 'autoCompleteAt'),
@@ -252,11 +258,16 @@ export function startHttpServer(options: HttpOptions & { port: number; host: str
       return done();
     }
 
+    if (path === '/api/config/test' && method === 'POST') return send(res, 200, await options.testConnection());
     if (path === '/api/config' && method === 'GET') return send(res, 200, options.configStatus());
     if (path === '/api/config' && method === 'PUT') {
       const b = await readJson(req);
       await options.updateConfig(
         define<ConfigPatch>({
+          provider: oneOf(b.provider, 'provider', ['anthropic', 'openai-compatible'] as const),
+          llmBaseUrl: nullableText(b.llmBaseUrl, 'llmBaseUrl', 400),
+          llmApiKey: nullableText(b.llmApiKey, 'llmApiKey', 500),
+          llmModel: nullableText(b.llmModel, 'llmModel', 140),
           anthropicApiKey: nullableText(b.anthropicApiKey, 'anthropicApiKey', 400),
           githubToken: nullableText(b.githubToken, 'githubToken', 400),
           icalUrl: nullableText(b.icalUrl, 'icalUrl', 2100),

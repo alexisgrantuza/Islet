@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createInitialState } from '@islet/core';
 import type { AppState } from '@islet/core';
-import { ConfigError, ConfigStore, DEFAULT_MODEL, normalizeIcalUrl } from '../src/config';
+import { ConfigError, ConfigStore, DEFAULT_MODEL, normalizeIcalUrl, normalizeLlmBaseUrl } from '../src/config';
 import { FileStorage } from '../src/store';
 
 let dir: string;
@@ -22,6 +22,8 @@ describe('ConfigStore', () => {
     const config = new ConfigStore(dir, {});
     await config.load();
     expect(config.status()).toEqual({
+      provider: 'anthropic',
+      llm: { configured: false, source: null, hasKey: false },
       anthropic: { configured: false, source: null, model: DEFAULT_MODEL },
       github: { configured: false, source: null },
       calendar: { configured: false, source: null },
@@ -120,5 +122,44 @@ describe('FileStorage', () => {
     const file = join(dir, 'state.json');
     await new FileStorage(file, 1).save(state(1));
     expect((await stat(file)).mode & 0o777).toBe(0o600);
+  });
+});
+
+describe('model connection settings', () => {
+  it('accepts local and hosted addresses and tidies them', () => {
+    expect(normalizeLlmBaseUrl(' http://localhost:11434/v1/ ')).toBe('http://localhost:11434/v1');
+    expect(normalizeLlmBaseUrl('https://openrouter.ai/api/v1?x=1#y')).toBe('https://openrouter.ai/api/v1');
+    expect(normalizeLlmBaseUrl('http://192.168.1.20:1234/v1')).toBe('http://192.168.1.20:1234/v1');
+  });
+
+  it('refuses addresses that are not plain http(s) or that carry credentials', () => {
+    expect(() => normalizeLlmBaseUrl('localhost:11434')).toThrow(ConfigError);
+    expect(() => normalizeLlmBaseUrl('file:///etc/passwd')).toThrow(/http/);
+    expect(() => normalizeLlmBaseUrl('http://user:pw@host/v1')).toThrow(/own field/);
+  });
+
+  it('stores the connection, keeps both providers, and never reports the key', async () => {
+    const config = new ConfigStore(dir, {});
+    await config.load();
+    await config.update({ provider: 'openai-compatible', llmBaseUrl: 'http://localhost:1234/v1', llmModel: 'qwen2.5:7b', llmApiKey: 'lm-studio-key' });
+    expect(config.provider()).toBe('openai-compatible');
+    expect(config.llm()).toEqual({ baseUrl: 'http://localhost:1234/v1', model: 'qwen2.5:7b', apiKey: 'lm-studio-key' });
+    const status = config.status();
+    expect(status.llm).toEqual({ configured: true, source: 'file', baseUrl: 'http://localhost:1234/v1', model: 'qwen2.5:7b', hasKey: true });
+    expect(JSON.stringify(status)).not.toContain('lm-studio-key');
+    expect((await stat(config.file)).mode & 0o777).toBe(0o600);
+
+    await config.update({ provider: 'anthropic' });
+    expect(config.llm()?.model).toBe('qwen2.5:7b');
+    await config.update({ llmApiKey: null });
+    expect(config.llm()).toEqual({ baseUrl: 'http://localhost:1234/v1', model: 'qwen2.5:7b' });
+    await expect(config.update({ llmModel: 'bad model name' })).rejects.toThrow(ConfigError);
+  });
+
+  it('can be set up entirely from the environment', async () => {
+    const config = new ConfigStore(dir, { ISLET_LLM_BASE_URL: 'http://localhost:11434/v1', ISLET_LLM_MODEL: 'llama3.1' });
+    await config.load();
+    expect(config.provider()).toBe('openai-compatible');
+    expect(config.status().llm).toMatchObject({ configured: true, source: 'env', model: 'llama3.1', hasKey: false });
   });
 });

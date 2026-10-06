@@ -6,6 +6,8 @@ export interface DesktopBridge {
   setInteractive(interactive: boolean): void;
   setFocusable(focusable: boolean): void;
   quit(): void;
+  /** Shows a desktop notification from the main process. */
+  notify(title: string, body: string): void;
   onTogglePanel(listener: () => void): () => void;
 }
 

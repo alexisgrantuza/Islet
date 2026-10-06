@@ -14,7 +14,7 @@ import {
   xpForCompletion,
 } from './gamification';
 import * as copy from './notifications';
-import { MOTION_STYLES } from './types';
+import { IDLE_BEHAVIORS, MOTION_STYLES } from './types';
 import type { NotificationDraft, Voice } from './notifications';
 import { createInitialState, hydrateState } from './storage';
 import type { Storage } from './storage';
@@ -496,11 +496,23 @@ export class Engine {
     if (!(MOTION_STYLES as readonly string[]).includes(next.motion)) {
       throw new EngineError('invalid', `Motion must be one of ${MOTION_STYLES.join(', ')}.`);
     }
+    if (!(IDLE_BEHAVIORS as readonly string[]).includes(next.idle)) {
+      throw new EngineError('invalid', `Idle behaviour must be one of ${IDLE_BEHAVIORS.join(', ')}.`);
+    }
+    if (!(next.soundVolume >= 0 && next.soundVolume <= 1)) throw new EngineError('invalid', 'Volume must be between 0 and 1.');
+    if (!Number.isInteger(next.idleSeconds) || next.idleSeconds < 5 || next.idleSeconds > 3600) {
+      throw new EngineError('invalid', 'The idle delay must be between 5 and 3600 seconds.');
+    }
     const wasFocused = this.state.settings.focusMode;
     this.state.settings = {
       timezone: next.timezone,
       professionalMode: Boolean(next.professionalMode),
       motion: next.motion,
+      sound: Boolean(next.sound),
+      soundVolume: next.soundVolume,
+      banners: Boolean(next.banners),
+      idle: next.idle,
+      idleSeconds: next.idleSeconds,
       focusMode: Boolean(next.focusMode),
       streakReminderHour: next.streakReminderHour,
       autoCompleteAt: next.autoCompleteAt,

@@ -50,6 +50,15 @@ On macOS the island sits at the top centre of the primary display, where a notch
 
 Every decision is written to the **Activity** tab with its reason: *"PR #42 merged · The task links to this PR (98% sure)"*. The thresholds can be changed in Settings ("How bold should I be?").
 
+**Sound, banners, and getting out of the way.**
+
+| | |
+| --- | --- |
+| Sound | Short chimes made in code (no audio files): a two-note rise for done, an arpeggio for a level-up, a soft question, two low taps for a warning, a quiet pluck for information. Volume and a Play button are in Settings. Focus mode keeps it quiet. |
+| Unread count | A message that runs out without being answered adds a number to the pill until you open the panel. |
+| Desktop banners | If you are not looking at the island (it is dozing or away, or the browser tab is in the background), urgent messages also appear as a system notification. |
+| When idle | After 15 s to 5 min of nothing happening (your choice) the mascot dozes off in a smaller pill; with *Slide away* the island then tucks behind the top edge, leaving a small tab. Hovering the tab, or any message, brings it back. *Stay visible* turns this off. |
+
 **Game layer, kept optional.**
 
 | | |
@@ -67,11 +76,20 @@ Without any of this, Islet still works: it uses a built-in parser for notes and 
 
 Open the panel, then **Settings > Connections**. Secrets are stored in a file only your user can read and are never sent back to the interface.
 
-- **Claude.** Paste an Anthropic API key. Notes are read, and completions judged, by Claude using structured outputs. The default model is `claude-opus-5-5`; the Settings dropdown offers cheaper, faster ones. If Claude is unreachable it falls back to the built-in parser and tells you once.
+- **AI model: Claude or any other.** Under *AI model* pick **Claude** (paste an Anthropic API key; the default model is `claude-opus-5-5`) or **Any model**, which talks to anything that speaks the OpenAI chat API: OpenAI, OpenRouter, Groq, Together, **Ollama, LM Studio, llama.cpp, vLLM**. Pick a preset (it fills in the address), type the model name, add a key if the service wants one, press **Save**, then **Test connection**. If the model is unreachable or answers badly, Islet falls back to the built-in parser and tells you once. Smaller local models are handled with care: JSON mode is used when the server supports it and skipped when it does not, and replies wrapped in prose, code fences or reasoning blocks are still read.
 - **GitHub.** Paste a fine-grained personal access token with read-only access to pull requests and issues.
 - **Google Calendar.** In Google Calendar open *Settings > your calendar > Integrate calendar* and copy the **Secret address in iCal format**. Recurring meetings, cancelled instances and moved instances are handled.
 
-Environment variables work too: `ANTHROPIC_API_KEY`, `ISLET_GITHUB_TOKEN`, `ISLET_ICAL_URL`, `ISLET_MODEL`. Values saved in the app win over the environment.
+Environment variables work too: `ANTHROPIC_API_KEY`, `ISLET_MODEL`, `ISLET_LLM_BASE_URL`, `ISLET_LLM_MODEL`, `ISLET_LLM_API_KEY`, `ISLET_GITHUB_TOKEN`, `ISLET_ICAL_URL`. Values saved in the app win over the environment.
+
+### Try it with a local model
+
+```bash
+ollama pull llama3.1:8b        # any instruction-following model of about 7B or more
+ollama serve                   # if it is not already running
+```
+
+In Islet: **Settings > AI model > Any model > Ollama**, model `llama3.1:8b`, **Save**, **Test connection**. Then open the **Notes** tab, press one of the **Try a sample** buttons (*Meeting notes*, *Messy brain dump*, *Email thread*) and **Extract tasks**. The line under the box says *Your model is reading* when it is your model doing the work, and *Offline parser* when it fell back. For LM Studio use `http://localhost:1234/v1` and the model name it shows.
 
 Data lives in `~/.islet` (browser service) or the app's user-data folder (desktop). Override with `ISLET_DATA_DIR`.
 
@@ -114,7 +132,7 @@ npm run typecheck   # all four packages
 npm run build       # UI + service bundle + desktop bundle
 ```
 
-End-to-end checks drive real browsers and a real Electron process. Install a browser once with `npx playwright install chromium`.
+End-to-end checks drive real browsers and a real Electron process (`npm run e2e:idle` also checks the idle behaviour, which takes about 40 seconds). Install a browser once with `npx playwright install chromium`.
 
 ```bash
 npm run e2e:demo      # walks the demo, writes screenshots to e2e/out
@@ -129,7 +147,7 @@ Verified in the build environment: all unit and integration tests; the service o
 
 **Not** verified, because the environment could not:
 
-- **A live call to the Claude API.** No API key was available. The request shape follows the SDK types and documentation and is checked against a stub, but treat the first real run as the real test. Watch the Activity tab and the Settings status for errors.
+- **A live call to any real model.** No API key and no local model server were available. Claude's request shape follows the SDK types and documentation and is checked against a stub; the any-model path is checked against a fake OpenAI-compatible server (request shape, JSON mode fallback, replies wrapped in prose, missing fields, error messages). No actual Ollama, LM Studio or OpenAI call has been made. The request shape follows the SDK types and documentation and is checked against a stub, but treat the first real run as the real test. Watch the Activity tab and the Settings status for errors.
 - **Real GitHub and Google Calendar accounts.** Both are covered by fixtures and mocked HTTP only.
 - **macOS and Windows windowing.** Notch placement over the menu bar, always-on-top above full-screen apps, and click-through forwarding were only exercised on Linux with a virtual display.
 

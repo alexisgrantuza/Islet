@@ -21,7 +21,8 @@
     "e2e:demo": "npm run build -w @islet/ui && node e2e/shots.mjs",
     "e2e:server": "npm run build -w @islet/ui && tsx e2e/server-flow.ts",
     "e2e:desktop": "npm run build && tsx e2e/desktop.ts",
-    "build:demo": "node scripts/build-demo.mjs"
+    "build:demo": "node scripts/build-demo.mjs",
+    "e2e:idle": "npm run build && tsx e2e/idle.ts"
   },
   "devDependencies": {
     "@types/node": "^22.19.0",
