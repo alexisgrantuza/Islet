@@ -22,6 +22,7 @@ export function defaultSettings(timezone: string): Settings {
   return {
     timezone,
     professionalMode: false,
+    motion: 'random',
     focusMode: false,
     streakReminderHour: 18,
     autoCompleteAt: 0.85,

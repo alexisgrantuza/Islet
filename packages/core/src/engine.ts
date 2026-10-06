@@ -14,6 +14,7 @@ import {
   xpForCompletion,
 } from './gamification';
 import * as copy from './notifications';
+import { MOTION_STYLES } from './types';
 import type { NotificationDraft, Voice } from './notifications';
 import { createInitialState, hydrateState } from './storage';
 import type { Storage } from './storage';
@@ -492,10 +493,14 @@ export class Engine {
     if (!(next.askAt >= 0 && next.askAt <= next.autoCompleteAt && next.autoCompleteAt <= 1)) {
       throw new EngineError('invalid', 'Confidence thresholds must satisfy 0 ≤ ask ≤ auto-complete ≤ 1.');
     }
+    if (!(MOTION_STYLES as readonly string[]).includes(next.motion)) {
+      throw new EngineError('invalid', `Motion must be one of ${MOTION_STYLES.join(', ')}.`);
+    }
     const wasFocused = this.state.settings.focusMode;
     this.state.settings = {
       timezone: next.timezone,
       professionalMode: Boolean(next.professionalMode),
+      motion: next.motion,
       focusMode: Boolean(next.focusMode),
       streakReminderHour: next.streakReminderHour,
       autoCompleteAt: next.autoCompleteAt,

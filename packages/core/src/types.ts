@@ -131,9 +131,14 @@ export interface ActivityItem {
   detail?: string;
 }
 
+/** How the mascot leaves and re-enters the island. `random` picks a different return each time; `simple` only springs. */
+export const MOTION_STYLES = ['random', 'suck', 'slash', 'punch', 'simple'] as const;
+export type MotionStyle = (typeof MOTION_STYLES)[number];
+
 export interface Settings {
   timezone: string;
   professionalMode: boolean;
+  motion: MotionStyle;
   focusMode: boolean;
   /** Local hour (0-23) after which a streak-at-risk reminder may fire; -1 disables it. */
   streakReminderHour: number;

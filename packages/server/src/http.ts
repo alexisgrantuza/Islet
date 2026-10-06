@@ -3,7 +3,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 import { extname, join, normalize, sep } from 'node:path';
-import { EngineError, SCENARIOS, runScenario } from '@islet/core';
+import { EngineError, MOTION_STYLES, SCENARIOS, runScenario } from '@islet/core';
 import type { ActionId, ConfigPatch, ConfigStatus, Effort, Engine, NewTaskInput, Priority, Scenario, Settings, TaskPatch } from '@islet/core';
 import { ConfigError } from './config';
 
@@ -241,6 +241,7 @@ export function startHttpServer(options: HttpOptions & { port: number; host: str
       engine.setSettings(
         define<Partial<Settings>>({
           professionalMode: flag(b.professionalMode, 'professionalMode'),
+          motion: oneOf(b.motion, 'motion', MOTION_STYLES),
           focusMode: flag(b.focusMode, 'focusMode'),
           streakReminderHour: num(b.streakReminderHour, 'streakReminderHour'),
           autoCompleteAt: num(b.autoCompleteAt, 'autoCompleteAt'),

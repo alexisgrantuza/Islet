@@ -20,7 +20,7 @@ export function Island({ c, client }: { c: IslandController; client: IsletClient
   const stage = snapshot?.derived.stage ?? 1;
 
   const root = useRef<HTMLDivElement>(null);
-  const { shown, slot, fx } = useChoreography(c.mode, root);
+  const { shown, slot, fx } = useChoreography(c.mode, root, snapshot?.state.settings.motion ?? 'random');
   const measure = useRef<HTMLDivElement>(null);
   const [noticeHeight, setNoticeHeight] = useState(92);
   const [viewportHeight, setViewportHeight] = useState(window.innerHeight);
@@ -177,7 +177,6 @@ function Notice({ c, n }: { c: IslandController; n: IslandNotification }) {
 /**
  * While the mascot leaves or returns, the pill is drawn here instead of by the island. A blob that travels with the mascot
  * is blurred together with the pill and then thresholded, so the two stretch a neck of liquid between them and let go.
- * Lighting is then computed from the merged outline, which gives the whole shape one lit glass rim.
  */
 function Liquid() {
   return (
@@ -186,21 +185,7 @@ function Liquid() {
         <defs>
           <filter id="islet-goo" x="-30%" y="-120%" width="160%" height="340%" color-interpolation-filters="sRGB">
             <feGaussianBlur in="SourceGraphic" stdDeviation="6.5" result="blur" />
-            <feColorMatrix in="blur" type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 24 -11" result="shape" />
-            <feGaussianBlur in="shape" stdDeviation="2.4" result="soft" />
-            <feSpecularLighting in="soft" surfaceScale="5" specularConstant="1.15" specularExponent="14" lighting-color="#ffffff" result="lit">
-              <feDistantLight azimuth="235" elevation="11" />
-            </feSpecularLighting>
-            <feComposite in="lit" in2="shape" operator="in" result="litIn" />
-            <feSpecularLighting in="soft" surfaceScale="5" specularConstant="0.55" specularExponent="12" lighting-color="#bcd6ff" result="cool">
-              <feDistantLight azimuth="55" elevation="9" />
-            </feSpecularLighting>
-            <feComposite in="cool" in2="shape" operator="in" result="coolIn" />
-            <feMerge>
-              <feMergeNode in="shape" />
-              <feMergeNode in="litIn" />
-              <feMergeNode in="coolIn" />
-            </feMerge>
+            <feColorMatrix in="blur" type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 24 -11" />
           </filter>
         </defs>
       </svg>

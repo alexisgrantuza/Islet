@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { RefObject } from 'preact';
+import type { MotionStyle } from '@islet/core';
 import type { IslandMode } from './controller';
 import { reducedMotion } from './motion';
 
@@ -28,7 +29,8 @@ const STYLES: EnterStyle[] = ['suck', 'slash', 'punch'];
 const slotFor = (mode: IslandMode): Slot => (mode === 'panel' ? 'dock' : mode === 'notify' ? 'side' : 'pill');
 
 let lastStyle: EnterStyle | null = null;
-function pickStyle(): EnterStyle {
+function pickStyle(chosen: MotionStyle): EnterStyle {
+  if (chosen !== 'random' && chosen !== 'simple') return chosen;
   const forced = new URLSearchParams(location.search).get('enter');
   if (forced && (STYLES as string[]).includes(forced)) return forced as EnterStyle;
   const options = STYLES.filter((s) => s !== lastStyle);
@@ -36,7 +38,7 @@ function pickStyle(): EnterStyle {
   return lastStyle;
 }
 
-export function useChoreography(target: IslandMode, rootRef: RefObject<HTMLElement | null>): View {
+export function useChoreography(target: IslandMode, rootRef: RefObject<HTMLElement | null>, motion: MotionStyle = 'random'): View {
   const [view, setView] = useState<View>({ shown: target, slot: slotFor(target), fx: null });
   const viewRef = useRef(view);
   viewRef.current = view;
@@ -67,7 +69,7 @@ export function useChoreography(target: IslandMode, rootRef: RefObject<HTMLEleme
 
     const current = viewRef.current;
 
-    if (reducedMotion() || !root || typeof root.animate !== 'function') {
+    if (motion === 'simple' || reducedMotion() || !root || typeof root.animate !== 'function') {
       set({ shown: target, slot: slotFor(target), fx: null });
     } else if (target === 'panel') {
       set({ shown: 'panel', slot: 'dock', fx: null });
@@ -82,7 +84,7 @@ export function useChoreography(target: IslandMode, rootRef: RefObject<HTMLEleme
       }
     } else if (current.shown === 'notify') {
       at(DWELL_MS, () => {
-        const style = pickStyle();
+        const style = pickStyle(motion);
         set({ shown: 'collapsed', slot: 'near' });
         at(ARRIVE_MS, () => {
           set({ fx: style });
@@ -93,7 +95,7 @@ export function useChoreography(target: IslandMode, rootRef: RefObject<HTMLEleme
       set({ shown: 'collapsed', slot: 'pill', fx: null });
     }
     return clear;
-  }, [target, rootRef]);
+  }, [target, rootRef, motion]);
 
   return view;
 }

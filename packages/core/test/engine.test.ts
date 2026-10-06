@@ -139,6 +139,17 @@ describe('notes', () => {
   });
 });
 
+describe('mascot motion setting', () => {
+  it('defaults to random, accepts the known styles and rejects others', async () => {
+    const t = await ready();
+    expect(t.engine.snapshot().state.settings.motion).toBe('random');
+    t.engine.setSettings({ motion: 'slash' });
+    expect(t.engine.snapshot().state.settings.motion).toBe('slash');
+    expect(() => t.engine.setSettings({ motion: 'explode' as never })).toThrow(/Motion must be one of/);
+    expect(t.engine.snapshot().state.settings.motion).toBe('slash');
+  });
+});
+
 describe('manual tasks', () => {
   it('reads dates and priority out of a quick-add line', async () => {
     const t = await ready();

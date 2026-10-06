@@ -1,13 +1,13 @@
 import { useEffect, useRef } from 'preact/hooks';
 import type { Burst } from '../controller';
 
-const COLORS = ['#fbbf24', '#f472b6', '#34d399', '#38bdf8', '#a78bfa', '#fb7185', '#ffffff'];
+const COLORS = ['#ff9a6c', '#ffd2b8', '#f5f5f7', '#ffb48d'];
 
 function fire(layer: HTMLElement, count: number): void {
   const gravity = 1500;
   for (let i = 0; i < count; i++) {
     const piece = document.createElement('i');
-    const size = 5 + Math.random() * 6;
+    const size = 4 + Math.random() * 4;
     const round = Math.random() < 0.35;
     Object.assign(piece.style, {
       position: 'absolute',
@@ -44,7 +44,7 @@ function fire(layer: HTMLElement, count: number): void {
 export function Confetti({ burst }: { burst: Burst | null }) {
   const layer = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (burst && layer.current) fire(layer.current, burst.big ? 96 : 52);
+    if (burst && layer.current) fire(layer.current, burst.big ? 44 : 24);
   }, [burst?.id]);
   return <div class="confetti" ref={layer} aria-hidden="true" />;
 }

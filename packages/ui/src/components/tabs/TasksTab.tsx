@@ -175,7 +175,7 @@ function TaskRow({
   return (
     <li class={`task ${leaving ? 'leaving' : ''}`} data-priority={task.priority}>
       <button type="button" class="check" aria-label={`Mark “${task.title}” done`} onClick={onComplete} disabled={leaving}>
-        <CheckIcon size={14} />
+        <CheckIcon size={12} />
       </button>
       <div class="task-main">
         <div class="task-title">{task.title}</div>

@@ -190,6 +190,9 @@ describe('API', () => {
     const ok = await call('PUT', '/api/settings', { professionalMode: true, streakReminderHour: 20 });
     expect(ok.json.snapshot.state.settings).toMatchObject({ professionalMode: true, streakReminderHour: 20 });
     expect((await call('PUT', '/api/settings', { professionalMode: 'yes' })).status).toBe(400);
+    const punched = await call('PUT', '/api/settings', { motion: 'punch' });
+    expect(punched.json.snapshot.state.settings.motion).toBe('punch');
+    expect((await call('PUT', '/api/settings', { motion: 'explode' })).status).toBe(400);
     expect((await call('PUT', '/api/settings', { timezone: 'Mars/Olympus' })).status).toBe(400);
     expect((await call('PUT', '/api/settings', { askAt: 0.9, autoCompleteAt: 0.5 })).status).toBe(400);
   });

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
-import type { Settings } from '@islet/core';
+import { MOTION_STYLES } from '@islet/core';
+import type { MotionStyle, Settings } from '@islet/core';
 import type { ConfigPatch, ConfigStatus } from '../../client';
 import { desktop } from '../../desktop';
 import { BranchIcon, BriefcaseIcon, CalendarIcon, ClockIcon, KeyIcon, MoonIcon, SlidersIcon, SparkleIcon } from '../icons';
@@ -12,6 +13,14 @@ const BOLDNESS = {
   bold: { autoCompleteAt: 0.7, askAt: 0.4 },
 } as const;
 type Boldness = keyof typeof BOLDNESS;
+
+const MOTION_LABEL: Record<MotionStyle, string> = {
+  random: 'Surprise me',
+  suck: 'Pulled in',
+  slash: 'Slash',
+  punch: 'Punch',
+  simple: 'Simple',
+};
 
 const MODELS = [
   { id: 'claude-opus-5-5', label: 'Claude Opus 5.5 · most capable' },
@@ -75,6 +84,26 @@ export function SettingsTab({ snapshot, client, report }: TabProps) {
           checked={settings.focusMode}
           onChange={(focusMode) => update({ focusMode })}
         />
+      </section>
+
+      <section aria-label="Animation">
+        <h3 class="section-title">Animation</h3>
+        <label class="setting-row">
+          <span class="setting-icon">
+            <SparkleIcon size={16} />
+          </span>
+          <span class="setting-text">
+            <strong>How the mascot returns</strong>
+            <small>Leaving always stretches out of the pill. Pick how it comes back in, or keep it simple.</small>
+          </span>
+          <select value={settings.motion} onChange={(e) => update({ motion: (e.target as HTMLSelectElement).value as MotionStyle })}>
+            {MOTION_STYLES.map((style) => (
+              <option key={style} value={style}>
+                {MOTION_LABEL[style]}
+              </option>
+            ))}
+          </select>
+        </label>
       </section>
 
       <section aria-label="Behaviour">
