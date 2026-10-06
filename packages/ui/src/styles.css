@@ -104,7 +104,11 @@ button { font: inherit; color: inherit; }
     left 0.5s var(--spring),
     height 0.56s var(--spring-soft),
     border-radius 0.5s var(--spring),
+    background-color 0.5s ease,
+    box-shadow 0.5s ease,
+    backdrop-filter 0.5s ease,
     transform 0.4s var(--spring);
+  backdrop-filter: blur(0px) saturate(1) brightness(1);
 }
 .cluster[data-mode='collapsed'] .island:hover { transform: scale(1.04); }
 .cluster[data-mode='collapsed'] .island:active { transform: scale(0.97); }
@@ -192,6 +196,48 @@ button { font: inherit; color: inherit; }
 .cluster[data-slot='strike'] .mascot-x,
 .cluster[data-slot='strike'] .mascot-y { transition-duration: 0.13s; transition-timing-function: cubic-bezier(0.2, 0.9, 0.3, 1); }
 
+/* ---------- liquid glass ---------- */
+/* While the mascot is pulled out, the pill is glass: it lets the picture behind it through, blurred, with a lit rim. */
+.cluster[data-glass] .island {
+  transform-origin: 100% 50%;
+  background: rgba(34, 34, 42, 0.46);
+  backdrop-filter: blur(18px) saturate(1.9) brightness(1.18);
+  box-shadow:
+    0 0 0 0.5px rgba(255, 255, 255, 0.28),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.6),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.14),
+    inset 10px 0 18px -10px rgba(255, 255, 255, 0.3),
+    0 18px 38px -12px rgba(0, 0, 0, 0.5);
+}
+.cluster[data-fx='leaving'] .island { transform-origin: 100% 50%; }
+
+/* The lens rides with the mascot. It refracts whatever is behind it, mascot and pill included, and has a lit rim. */
+.lens-slot { z-index: 5; }
+/* The lens keeps one size. A backdrop filter does not scale with its element, so a scaled lens would refract the wrong amount. */
+.lens-slot .mascot-y { scale: 1; filter: none !important; }
+.lens {
+  position: absolute;
+  left: -44px;
+  top: -44px;
+  width: 88px;
+  height: 88px;
+  border-radius: 50%;
+  opacity: 0;
+  backdrop-filter: url(#islet-lens) blur(0.6px) saturate(1.7) brightness(1.12);
+  background:
+    radial-gradient(120% 120% at 28% 16%, rgba(255, 255, 255, 0.34), rgba(255, 255, 255, 0) 38%),
+    radial-gradient(closest-side, rgba(255, 255, 255, 0) 70%, rgba(255, 255, 255, 0.1) 100%);
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.42),
+    inset 0 0 0 1.5px rgba(255, 255, 255, 0.3),
+    inset 5px 9px 12px -6px rgba(255, 255, 255, 0.75),
+    inset -6px -10px 14px -8px rgba(255, 255, 255, 0.28),
+    0 12px 24px -8px rgba(0, 0, 0, 0.45);
+}
+@supports not (backdrop-filter: url(#a)) {
+  .lens { backdrop-filter: blur(3px) saturate(1.7); }
+}
+
 /* ---------- liquid layer ---------- */
 .goo {
   position: absolute;
@@ -229,9 +275,9 @@ button { font: inherit; color: inherit; }
   border-radius: 50%;
   background: #000;
 }
-.cluster[data-fx] .goo { visibility: visible; }
+.cluster:is([data-fx='suck'], [data-fx='slash'], [data-fx='punch']) .goo { visibility: visible; }
 /* The island's own black is handed to the liquid layer while it plays. */
-.cluster[data-fx]:not([data-mode='notify']) .island { background: transparent; box-shadow: none; }
+.cluster:is([data-fx='suck'], [data-fx='slash'], [data-fx='punch']):not([data-mode='notify']) .island { background: transparent; box-shadow: none; }
 
 /* ---------- entrance effects ---------- */
 .fx-layer { position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 4; pointer-events: none; }

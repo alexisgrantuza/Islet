@@ -44,8 +44,8 @@ const sheet = (name, from, seconds) => {
   mkdirSync(frames, { recursive: true });
   execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-ss', String(Math.max(0, from / 1000)), '-t', String(seconds), '-i', video, '-vf', 'fps=25,crop=520:110:380:0,scale=iw*2:ih*2', `${frames}/f%03d.png`]);
   const files = readdirSync(frames).sort().map((f) => resolve(frames, f));
-  execFileSync('montage', [...files.slice(0, 20), '-tile', '4x', '-geometry', '+3+3', '-background', '#222', resolve(out, `motion-${style}-${name}.png`)]);
+  execFileSync('montage', [...files.slice(0, 40), '-tile', '5x', '-geometry', '+3+3', '-background', '#222', resolve(out, `motion-${style}-${name}.png`)]);
 };
-sheet('leave', leaveAt - 40, 0.8);
+sheet('leave', leaveAt - 700, 1.4);
 sheet('enter', enterAt - 40, 1.6);
 console.log(errors.length ? 'errors: ' + errors.join('\n') : 'no page errors', { leaveAt, enterAt });
