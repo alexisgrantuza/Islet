@@ -50,6 +50,8 @@ export interface Note {
   source: 'paste' | 'file';
   fileName?: string;
   taskIds: string[];
+  /** Tasks the note mentioned that were already on the list, so were not added again. */
+  duplicates?: number;
   summary?: string;
   agent: AgentName;
 }

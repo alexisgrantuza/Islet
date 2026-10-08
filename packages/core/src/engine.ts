@@ -240,6 +240,7 @@ export class Engine {
       source: input.source ?? 'paste',
       ...(input.fileName ? { fileName: input.fileName } : {}),
       taskIds: created.map((t) => t.id),
+      ...(duplicates ? { duplicates } : {}),
       ...(result.summary ? { summary: result.summary } : {}),
       agent: result.agent,
     };

@@ -1,0 +1,18 @@
+From: Priya Shah <priya@acme.example>
+To: me, Tom Reyes
+Subject: Re: Launch checklist
+Date: Wed, 7 Oct 2026
+
+Hi both,
+
+Thanks for the walkthrough yesterday. A few things I need from you before we can go live on the 3rd:
+
+1. Tom, please confirm the load test results and post them in #launch by Wednesday EOD.
+2. Could you update the status page template? It still says "beta".
+3. I'll handle the press release, so nothing needed from you there.
+4. Please send me the final screenshots for the store listing as soon as you can. That is blocking everything.
+5. Whoever has the keys, rotate the staging API token before the launch (security has asked twice already).
+
+Also, great job on the demo! Happy with where this is.
+
+Priya

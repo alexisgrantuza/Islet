@@ -86,6 +86,14 @@ export function stepProgress(progress: number, dtSeconds: number, finished: bool
   return Math.min(target, progress + (target - progress) * (1 - Math.exp(-rate * dtSeconds)) + dtSeconds * 0.004);
 }
 
+/** The line shown once a note has been read. A note whose tasks are all already on the list found nothing new, not nothing. */
+export function resultLine(found: number, duplicates: number): string {
+  const word = (n: number) => `${n} task${n === 1 ? '' : 's'}`;
+  if (found > 0) return duplicates > 0 ? `${word(found)} found, ${duplicates} already there` : `${word(found)} found`;
+  if (duplicates > 0) return duplicates === 1 ? 'Nothing new: that one is already on your list' : `Nothing new: all ${duplicates} are already on your list`;
+  return 'No tasks in that one';
+}
+
 /** How many of the ten-percent marks were crossed between two readings. */
 export function ticksBetween(from: number, to: number): number {
   return Math.max(0, Math.min(10, Math.floor(to * 10)) - Math.min(10, Math.floor(from * 10)));

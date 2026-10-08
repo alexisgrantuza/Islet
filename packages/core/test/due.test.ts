@@ -118,6 +118,34 @@ describe('parseDue: things that are not deadlines', () => {
   });
 });
 
+describe('parseDue: "the 15th" and "the end of the week"', () => {
+  // Sunday 4 Oct 2026.
+  it('reads a bare day of the month as the next time it comes round', () => {
+    expect(due('Pay rent by the 15th')).toEqual({ due: '2026-10-15', rest: 'Pay rent' });
+    expect(due('Ship it before the 28th')).toEqual({ due: '2026-10-28', rest: 'Ship it' });
+    expect(due('Call on the 4th')).toEqual({ due: '2026-10-04', rest: 'Call' });
+  });
+
+  it('rolls over to the next month when that day has gone by, and over the new year', () => {
+    expect(due('Pay rent by the 2nd')).toEqual({ due: '2026-11-02', rest: 'Pay rent' });
+    expect(parseDue('Renew by the 3rd', new Date('2026-12-20T10:00:00Z'), 'UTC').due).toBe('2027-01-03');
+  });
+
+  it('skips a day that month does not have', () => {
+    expect(parseDue('Close the books by the 31st', new Date('2026-11-10T10:00:00Z'), 'UTC').due).toBeUndefined();
+  });
+
+  it('leaves a day with its month to the month patterns', () => {
+    expect(due('Launch on the 28th of October')).toEqual({ due: '2026-10-28', rest: 'Launch' });
+  });
+
+  it('takes "the" with the end of the week, day or month, so no "before the" is left behind', () => {
+    expect(due('Review the copy before the end of the week').rest).toBe('Review the copy');
+    expect(due('Send the report by the end of the day').rest).toBe('Send the report');
+    expect(due('Close the books by the end of the month').rest).toBe('Close the books');
+  });
+});
+
 describe('parseDue: time zones', () => {
   it('uses the user local day, not UTC', () => {
     const now = new Date('2026-10-04T02:00:00Z'); // 7pm Saturday in Los Angeles

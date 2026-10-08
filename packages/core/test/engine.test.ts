@@ -139,6 +139,19 @@ describe('notes', () => {
   });
 });
 
+describe('repeated notes', () => {
+  it('remembers how many tasks it left out because they were already on the list', async () => {
+    const t = await ready();
+    await t.engine.addNote({ title: 'Kickoff', text: '- [ ] Send the deck\n- [ ] Book the venue' });
+    await t.engine.addNote({ title: 'Kickoff again', text: '- [ ] Send the deck\n- [ ] Book the venue\n- [ ] Order lunch' });
+    const [second, first] = t.engine.snapshot().state.notes;
+    expect(first!.taskIds).toHaveLength(2);
+    expect(first!.duplicates).toBeUndefined();
+    expect(second!.taskIds).toHaveLength(1);
+    expect(second!.duplicates).toBe(2);
+  });
+});
+
 describe('mascot motion setting', () => {
   it('defaults to random, accepts the known styles and rejects others', async () => {
     const t = await ready();

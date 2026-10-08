@@ -141,13 +141,13 @@ function findDays(text: string, now: Date, tz: string, today: string): DayHit[] 
     push(m, { day: weekdayOnOrAfter(weekend ? mondayOfNextWeek(today) : today, 5) });
   }
 
-  for (const m of text.matchAll(/\b(?:eow|end of (?:the )?week)\b/gi)) {
+  for (const m of text.matchAll(/\b(?:eow|(?:the\s+)?end of (?:the )?week)\b/gi)) {
     push(m, { day: weekdayOnOrAfter(today, 5), time: { hour: 17, minute: 0 } });
   }
-  for (const m of text.matchAll(/\b(?:eod|cob|end of (?:the )?day|close of business)\b/gi)) {
+  for (const m of text.matchAll(/\b(?:eod|cob|(?:the\s+)?end of (?:the )?day|close of business)\b/gi)) {
     push(m, { day: today, time: { hour: 17, minute: 0 } });
   }
-  for (const m of text.matchAll(/\b(?:eom|end of (?:the )?month|this month)\b/gi)) {
+  for (const m of text.matchAll(/\b(?:eom|(?:the\s+)?end of (?:the )?month|this month)\b/gi)) {
     const { year, month } = parseDayKey(today);
     push(m, { day: toDueString(year, month, lastDayOfMonth(year, month)) });
   }
@@ -175,12 +175,29 @@ function findDays(text: string, now: Date, tz: string, today: string): DayHit[] 
     }
   }
 
+  // "by the 15th", "on the 28th": the next time that day of the month comes round (today counts). With a month named, the patterns below take over.
+  const ordinal = new RegExp(`\\bthe\\s+(\\d{1,2})(?:st|nd|rd|th)\\b(?!\\s+(?:of\\s+)?(?:${MONTH_PATTERN})\\b)`, 'gi');
+  for (const m of text.matchAll(ordinal)) {
+    const wanted = Number(m[1]);
+    const { year, month, day: todayDay } = parseDayKey(today);
+    let y = year;
+    let mo = month;
+    if (wanted < todayDay) {
+      mo += 1;
+      if (mo > 12) {
+        mo = 1;
+        y += 1;
+      }
+    }
+    if (wanted >= 1 && wanted <= lastDayOfMonth(y, mo)) push(m, { day: toDueString(y, mo, wanted) });
+  }
+
   const monthFirst = new RegExp(`\\b(${MONTH_PATTERN})\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?(?:,?\\s+(\\d{4}))?\\b`, 'gi');
   for (const m of text.matchAll(monthFirst)) {
     const day = resolveMonthDay(MONTHS[m[1]!.toLowerCase()]!, Number(m[2]), m[3] ? Number(m[3]) : undefined, today);
     if (day) push(m, { day });
   }
-  const dayFirst = new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?(${MONTH_PATTERN})\\b\\.?(?:,?\\s+(\\d{4}))?`, 'gi');
+  const dayFirst = new RegExp(`\\b(?:the\\s+)?(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?(${MONTH_PATTERN})\\b\\.?(?:,?\\s+(\\d{4}))?`, 'gi');
   for (const m of text.matchAll(dayFirst)) {
     const day = resolveMonthDay(MONTHS[m[2]!.toLowerCase()]!, Number(m[1]), m[3] ? Number(m[3]) : undefined, today);
     if (day) push(m, { day });

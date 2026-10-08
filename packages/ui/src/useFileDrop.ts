@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Settings } from '@islet/core';
 import type { IsletClient } from './client';
-import { arcPoint, followOffset, gapeFor, lookVector, probeDrag, stepProgress, ticksBetween, titleFromName, validateFile } from './drop';
+import { arcPoint, followOffset, gapeFor, lookVector, probeDrag, resultLine, stepProgress, ticksBetween, titleFromName, validateFile } from './drop';
 import type { DragProbe } from './drop';
 import { reducedMotion } from './motion';
 import { playChime } from './sound';
@@ -310,8 +310,9 @@ export function useFileDrop(client: IsletClient, options: FileDropOptions): Drop
         if (await wait(ERROR_MS, mine)) finish(null);
         return;
       }
-      const found = clientRef.current.snapshot()?.state.notes[0]?.taskIds.length ?? 0;
-      patch({ phase: 'done', percent: 100, message: found === 0 ? 'No tasks in that one' : found === 1 ? '1 task found' : `${found} tasks found` });
+      const note = clientRef.current.snapshot()?.state.notes[0];
+      const found = note?.taskIds.length ?? 0;
+      patch({ phase: 'done', percent: 100, message: resultLine(found, note?.duplicates ?? 0) });
       sound('done');
       if (await wait(DONE_MS, mine)) finish(found);
     };

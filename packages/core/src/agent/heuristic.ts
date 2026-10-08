@@ -48,11 +48,38 @@ const NOT_AN_OWNER = new Set([
   'also', 'then', 'and', 'but', 'we', 'you', 'they', 'it', 'this', 'that', 'the', 'maybe', 'note', 'notes', 'idea',
   'decision', 'decisions', 'agenda', 'attendees', 'summary', 'status', 'update', 'question', 'questions', 'risk',
   'risks', 'blocker', 'blockers', 'goal', 'goals', 'topic', 'topics', 'deadline', 'budget', 'priority', 'owner',
+  // Time words, urgency words and the small talk that starts a sentence are not people either.
+  'someday', 'eventually', 'later', 'soon', 'today', 'tomorrow', 'tonight', 'monday', 'tuesday', 'wednesday', 'thursday',
+  'friday', 'saturday', 'sunday', 'urgent', 'asap', 'important', 'optional', 'tentative', 'thanks', 'thank', 'hi', 'hello',
+  'hey', 'dear', 'ok', 'okay', 'yes', 'sure', 'sorry', 'regards', 'cheers', 'however', 'therefore', 'meanwhile',
+  'otherwise', 'instead', 'additionally', 'firstly', 'secondly', 'lastly', 'finally', 'first', 'second', 'third', 'anyway',
+  'btw', 'fyi', 'present', 'absent', 'attending', 'participants', 'from', 'subject', 'date', 'location',
+]);
+
+/** "Monday: send the deck" says when, not who. */
+const TIME_LABELS = new Set(['today', 'tomorrow', 'tonight', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday']);
+
+/** "Present: Maya, Dana, Leo" is a line of a meeting header, whatever its first word could also mean. */
+const LABEL_WORDS = new Set([
+  'present', 'attendees', 'attending', 'absent', 'participants', 'agenda', 'date', 'time', 'location', 'venue', 'subject',
+  'notes', 'summary', 'status', 'context', 'background', 'owner', 'owners', 'decisions', 'discussion', 'topic', 'topics',
+  'risks', 'blockers', 'goals', 'links', 'resources', 'from', 'to', 'cc', 'bcc', 're', 'sent',
 ]);
 
 const COMMITMENT_LEAD =
   /^(?:(?:i|we|you)(?:'ll|'ve got to| will| need to| have to| should| must| want to| plan to| gotta| ought to)|need to|needs to|have to|must|should|remember to|don't forget to|dont forget to|make sure(?: to| we| you| i)?|let's|lets|please|todo)\b\s*/i;
 
+// "Could you update the status page?" is a request, and a request is a task.
+const REQUEST_LEAD = /^(?:(?:could|can|would|will) you(?: please| kindly)?|would you mind|could someone|can someone)\s+/i;
+// "Tom, please confirm the results": the person being asked is the owner.
+const VOCATIVE_RE = /^([A-Z][a-z]{1,20}),\s+(?:(?:please|kindly)\s+|(?:could|can|would|will) you(?: please| kindly)?\s+)?(.+)$/;
+// Labels such as "Someday:" or "ASAP -" in front of a task say how it matters, and are not part of its title.
+const LEAD_LABEL = /^(?:someday|maybe|eventually|optional|urgent|asap|important|fyi|later)\s*[:\-–—]\s*/i;
+// In an email, "I'll ..." is what the sender will do, not something for the person reading it.
+const SENDER_COMMITMENT = /^(?:i'll|i will|i'm going to|i am going to|i can)\b/i;
+// What is left once the date is taken out: "..., quick one, ASAP", "..., see acme/web#142".
+const TRAILING_FLAGS = /(?:[,;]\s*|\s+)(?:asap|urgent(?:ly)?|quick one|quick|top priority|high priority|no rush)(?:\s*[,;]?\s*(?:asap|urgent(?:ly)?|quick one|quick|top priority|high priority|no rush))*\s*[.!]*$/i;
+const TRAILING_LINK_REF = /[,;]?\s*\(?\b(?:see|per|ref|via)\s+(?:[\w.-]+\/[\w.-]+#\d+|#\d+)\)?[.]?$/i;
 const NOUNISH_CONTINUATION =
   /^(?:review|update|plan|test|check|call|order|release|draft|report|demo|sync|design|build|launch|meeting|discussion|read|watch|record|file|log|post|map|list|run|set)\s+(?:of|on|for|from|about|regarding|results?|status|summary|notes?|was|were|is|are|went|has|have|had|will be|looks?|shows?)\b/i;
 
@@ -63,7 +90,7 @@ const STATEMENT_AFTER_VERB =
 const ACTION_SECTION =
   /^\s*(?:#{1,6}\s*)?(?:\*\*|__)?\s*(?:action items?|actions?|to-?dos?|to do|next steps?|follow[- ]?ups?|tasks?|decisions? (?:&|and) actions?|takeaways)\b[\w &/'()-]{0,30}[:*_]*\s*$/i;
 const PRIORITY_MARKER = /\s*\((?:urgent|asap|critical|high priority|low priority|p[0-4])\)\s*/gi;
-const FILLER_LEAD = /^(?:also|then|and|just)\s+/i;
+const FILLER_LEAD = /^(?:also|then|and|just|probably|really|actually|definitely|finally|still|maybe)\s+/i;
 const HEADING = /^\s*#{1,6}\s+\S/;
 const BULLET = /^\s*(?:[-*+•–]|\d{1,3}[.)])\s+(.*\S.*)$/;
 const CHECKBOX_OPEN = /^\s*(?:(?:[-*+•]|\d{1,3}[.)])\s*)?\[\s?\]\s*(.*\S.*)$/;
@@ -71,8 +98,8 @@ const CHECKBOX_DONE = /^\s*(?:(?:[-*+•]|\d{1,3}[.)])\s*)?\[[xX✓✔]\]/;
 const EXPLICIT_PREFIX = /^\s*(?:(?:[-*+•]|\d{1,3}[.)])\s+)?(?:todo|to-do|to do|action(?: item)?|follow[- ]?up|task|next step)\s*[:\-–—]\s*(.*\S.*)$/i;
 const OWNER_RE = /^(@[\w.-]+|[A-Z][a-z]{1,20}(?: [A-Z][a-z]{1,20})?)\s*(?::|-|–|—|\bto\b|\bwill\b|\bshould\b|\bmust\b|\bneeds to\b|\bis going to\b)\s*(.+)$/;
 
-const SMALL_EFFORT = /\b(quick|quickly|small|tiny|minor|brief|short|simple|easy|ping|nudge|reply|respond|confirm|remind|rsvp|forward|approve|sign|ack|acknowledge|thank|text|dm)\b/i;
-const LARGE_EFFORT = /\b(build|implement|develop|migrate|migration|refactor|redesign|rewrite|overhaul|launch|research|investigate|audit|prototype|architecture|roadmap|strategy|end[- ]to[- ]end)\b/i;
+const SMALL_EFFORT = /\b(quick|quickly|small|tiny|minor|brief|short|simple|easy|ping|nudge|reply|respond|confirm|remind|rsvp|forward|approve|sign|ack|acknowledge|thank|text|dm|few minutes|\d+\s*min(?:ute)?s?)\b/i;
+const LARGE_EFFORT = /\b(build|implement|develop|migrate|migration|refactor|redesign|rewrite|overhaul|launch|research|investigate|audit|prototype|architecture|roadmap|strategy|end[- ]to[- ]end|half a day|half[- ]day|full day|whole day|all day|few days|\d+\s+days?|multi[- ]day|big one|big task)\b/i;
 const HIGH_PRIORITY = /\b(urgent(?:ly)?|asap|critical|blocker|blocking|top priority|high priority|p0|p1|immediately)\b|!{2,}/i;
 const LOW_PRIORITY = /\b(low priority|nice to have|nice-to-have|someday|maybe|eventually|optional|if time|when possible|p3|p4)\b/i;
 
@@ -107,28 +134,48 @@ function shortenUrls(s: string): string {
   });
 }
 
+function isLabelLine(text: string): boolean {
+  const label = /^([A-Za-z][A-Za-z ]{0,20}):\s/.exec(text)?.[1]?.trim().toLowerCase();
+  return label !== undefined && LABEL_WORDS.has(label);
+}
+
 function splitOwner(text: string): { owner?: string; rest: string } {
   const m = OWNER_RE.exec(text);
-  if (!m) return { rest: text };
-  const owner = m[1]!;
-  const rest = m[2]!.trim();
-  if (NOT_AN_OWNER.has(owner.toLowerCase()) || ACTION_VERBS.has(owner.toLowerCase())) return { rest: text };
-  if (!startsWithActionVerb(rest) && !COMMITMENT_LEAD.test(rest)) return { rest: text };
-  return { owner: owner.replace(/^@/, ''), rest };
+  if (m) {
+    const owner = m[1]!;
+    const rest = m[2]!.trim();
+    const plausible = !NOT_AN_OWNER.has(owner.toLowerCase()) && !ACTION_VERBS.has(owner.toLowerCase());
+    if (plausible && (startsWithActionVerb(rest) || COMMITMENT_LEAD.test(rest))) return { owner: owner.replace(/^@/, ''), rest };
+    // The label moves to the end, where the date reader will find it.
+    if (TIME_LABELS.has(owner.toLowerCase()) && (startsWithActionVerb(rest) || COMMITMENT_LEAD.test(rest))) return { rest: `${rest} ${owner}` };
+  }
+  const v = VOCATIVE_RE.exec(text);
+  if (v) {
+    const name = v[1]!;
+    const rest = v[2]!.trim();
+    if (!NOT_AN_OWNER.has(name.toLowerCase()) && !ACTION_VERBS.has(name.toLowerCase()) && startsWithActionVerb(rest)) return { owner: name, rest };
+  }
+  return { rest: text };
 }
 
 function looksLikeAction(text: string): boolean {
   const stripped = stripMarkdown(text);
-  if (stripped.split(/\s+/).length < 2 || stripped.endsWith('?')) return false;
+  if (stripped.split(/\s+/).length < 2 || isLabelLine(stripped)) return false;
+  const request = REQUEST_LEAD.exec(stripped);
+  if (request && startsWithActionVerb(stripped.slice(request[0].length))) return true;
+  if (stripped.endsWith('?')) return false;
   if (COMMITMENT_LEAD.test(stripped)) return true;
-  if (splitOwner(stripped).owner) return true;
-  if (!startsWithActionVerb(stripped)) return false;
-  return !NOUNISH_CONTINUATION.test(stripped) && !STATEMENT_AFTER_VERB.test(stripped);
+  const split = splitOwner(stripped);
+  if (split.owner) return true;
+  const body = split.rest;
+  if (!startsWithActionVerb(body)) return false;
+  return !NOUNISH_CONTINUATION.test(body) && !STATEMENT_AFTER_VERB.test(body);
 }
 
-function inferEffort(title: string): Effort {
-  const small = SMALL_EFFORT.test(title);
-  const large = LARGE_EFFORT.test(title);
+function inferEffort(title: string, context = ''): Effort {
+  const hint = `${title} ${context}`;
+  const small = SMALL_EFFORT.test(hint);
+  const large = LARGE_EFFORT.test(hint);
   if (large && !small) return 'L';
   if (small && !large && title.split(/\s+/).length <= 10) return 'S';
   return 'M';
@@ -142,7 +189,7 @@ function inferPriority(text: string): Priority {
 
 function splitSentences(line: string): string[] {
   return line
-    .split(/(?<=[.!?])\s+(?=[A-Z@])/)
+    .split(/(?<=[.!?])(?<!\b(?:Dr|Mr|Mrs|Ms|Prof|Sr|Jr|St|vs|Inc|Ltd|Co|No|approx|e\.g|i\.e)\.)\s+(?=[A-Z@])/)
     .map((s) => s.trim())
     .filter(Boolean);
 }
@@ -201,11 +248,29 @@ function buildTask(candidate: Candidate, input: ExtractionInput): ExtractedTask 
   const priority = inferPriority(text);
 
   const { owner, rest } = splitOwner(text);
-  text = rest.replace(COMMITMENT_LEAD, '').replace(FILLER_LEAD, '').replace(PRIORITY_MARKER, ' ').trim();
+  text = rest
+    .replace(COMMITMENT_LEAD, '')
+    .replace(REQUEST_LEAD, '')
+    .replace(FILLER_LEAD, '')
+    .replace(LEAD_LABEL, '')
+    .replace(PRIORITY_MARKER, ' ')
+    .trim();
   text = shortenUrls(text);
 
-  const due = parseDue(text, input.now, input.timezone);
-  text = due.rest.replace(/[\s.;:,!-]+$/g, '').trim();
+  // A bullet often carries more than one sentence ("... by Friday. This is urgent."). The first sentence that reads as an
+  // action is the task. The others are context: they can still give the deadline, and say how big or urgent it is.
+  const sentences = splitSentences(text);
+  const headAt = candidate.strong ? Math.max(0, sentences.findIndex((s) => looksLikeAction(s))) : 0;
+  const head = sentences[headAt] ?? text;
+  const context = sentences.filter((_, i) => i !== headAt).join(' ');
+
+  let due = parseDue(head, input.now, input.timezone);
+  if (!due.due && context) {
+    const later = parseDue(context, input.now, input.timezone);
+    if (later.due) due = { due: later.due, rest: due.rest };
+  }
+  const trim = (s: string) => s.replace(/[\s.;:,!?-]+$/g, '').trim();
+  text = trim(trim(trim(due.rest).replace(TRAILING_LINK_REF, '')).replace(TRAILING_FLAGS, ''));
   if (text.replace(/[^\p{L}\p{N}]/gu, '').length < 3) return undefined;
 
   const full = capitalize(text);
@@ -216,7 +281,7 @@ function buildTask(candidate: Candidate, input: ExtractionInput): ExtractedTask 
     title,
     ...(details ? { details } : {}),
     ...(due.due ? { due: due.due } : {}),
-    effort: inferEffort(title),
+    effort: inferEffort(title, `${head} ${context}`),
     priority,
     links,
   };
@@ -232,10 +297,15 @@ export function extractTasksHeuristic(input: ExtractionInput): ExtractedTask[] {
   const seen = new Set<string>();
   const openTokens = input.openTasks.map((t) => ({ id: t.id, tokens: contentTokens(t.title) }));
 
+  const sender = /^\s*[Ff]rom:\s*"?([A-Z][a-z]{1,20})/m.exec(input.text)?.[1];
+  const email = /^\s*from:\s+\S/im.test(input.text) && /^\s*(?:to|subject):\s+\S/im.test(input.text);
   for (const candidate of collectCandidates(input.text)) {
     if (tasks.length >= MAX_TASKS_PER_NOTE) break;
+    if (email && SENDER_COMMITMENT.test(stripMarkdown(candidate.raw))) continue;
     const task = buildTask(candidate, input);
     if (!task) continue;
+    // "Send me the screenshots" in an email is a request to send them to whoever wrote it.
+    if (sender) task.title = task.title.replace(/\b(send|give|email|ping|call|tell|show|forward|text|message) me\b/i, `$1 ${sender}`);
 
     const key = normalizeTitle(task.title);
     if (!key || seen.has(key)) continue;

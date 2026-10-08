@@ -95,6 +95,8 @@ ollama serve                   # if it is not already running
 
 In Islet: **Settings > AI model > Any model > Ollama**, model `llama3.1:8b`, **Save**, **Test connection**. Then open the **Notes** tab, press one of the **Try a sample** buttons (*Meeting notes*, *Messy brain dump*, *Email thread*) and **Extract tasks**. The line under the box says *Your model is reading* when it is your model doing the work, and *Offline parser* when it fell back. For LM Studio use `http://localhost:1234/v1` and the model name it shows.
 
+The [`samples/`](samples/) folder has five files to try, each with an answer key: meeting notes, an email thread, a messy brain dump, a note with a prompt-injection line, and an image that should be refused. Drag one onto the island and compare what comes back with the key to see how well your model reads notes.
+
 Data lives in `~/.islet` (browser service) or the app's user-data folder (desktop). Override with `ISLET_DATA_DIR`.
 
 ## How it fits together

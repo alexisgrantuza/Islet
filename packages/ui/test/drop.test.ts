@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { arcPoint, followOffset, gapeFor, lookVector, probeDrag, stepProgress, ticksBetween, titleFromName, validateFile } from '../src/drop';
+import { arcPoint, followOffset, gapeFor, lookVector, probeDrag, resultLine, stepProgress, ticksBetween, titleFromName, validateFile } from '../src/drop';
 
 const file = (type: string) => ({ kind: 'file', type });
 
@@ -106,5 +106,25 @@ describe('arcPoint', () => {
     expect(arcPoint(from, to, 1)).toEqual(to);
     const mid = arcPoint(from, to, 0.5);
     expect(mid.y).toBeLessThan(Math.min(from.y, to.y) + (Math.abs(from.y - to.y) / 2));
+  });
+});
+
+describe('resultLine', () => {
+  it('says how many tasks were found', () => {
+    expect(resultLine(1, 0)).toBe('1 task found');
+    expect(resultLine(10, 0)).toBe('10 tasks found');
+  });
+
+  it('mentions the repeats that were left out', () => {
+    expect(resultLine(2, 3)).toBe('2 tasks found, 3 already there');
+  });
+
+  it('does not call a note empty when all of it was already on the list', () => {
+    expect(resultLine(0, 10)).toBe('Nothing new: all 10 are already on your list');
+    expect(resultLine(0, 1)).toBe('Nothing new: that one is already on your list');
+  });
+
+  it('only says there is nothing in it when there really is nothing', () => {
+    expect(resultLine(0, 0)).toBe('No tasks in that one');
   });
 });
