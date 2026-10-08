@@ -123,6 +123,13 @@ export function Mascot({ mood, stage, calm = false, size = 48, label }: MascotPr
               <g class="m-mouth mouth-talk">
                 <ellipse class="m-talk mi" cx="60" cy="78" rx="5.2" ry="4.6" />
               </g>
+              {/* Only used while a file is being fed to it: the opening follows the --gape variable, set from the page. */}
+              <g class="m-mouth mouth-gape">
+                <g class="gape-shape">
+                  <ellipse class="mi" cx="60" cy="80" rx="13" ry="14" />
+                  <ellipse class="mt" cx="60" cy="89" rx="7.5" ry="4.6" />
+                </g>
+              </g>
             </g>
 
             {stage >= 4 && (

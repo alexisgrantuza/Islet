@@ -41,7 +41,7 @@ try {
     const b = (window as any).islet;
     return { keys: Object.keys(b).sort(), platform: b.platform, hasToken: b.token.length > 10, api: b.apiBase, node: typeof (window as any).require, process: typeof (window as any).process };
   });
-  assert.deepEqual(bridge.keys, ['apiBase', 'notify', 'onTogglePanel', 'platform', 'quit', 'setFocusable', 'setInteractive', 'token']);
+  assert.deepEqual(bridge.keys, ['apiBase', 'notify', 'onTogglePanel', 'platform', 'quit', 'setFocusable', 'setInteractive', 'setRegions', 'token']);
   assert.equal(bridge.hasToken, true);
   assert.match(bridge.api, /^http:\/\/127\.0\.0\.1:\d+$/);
   assert.equal(bridge.node, 'undefined', 'the page has no Node access');
@@ -66,6 +66,27 @@ try {
   assert.ok(calls.includes(false), 'hovering the island makes the window interactive');
   assert.equal(calls.at(-1), true, 'leaving the island makes the window click-through again');
   console.log('ok  click-through toggles with the pointer:', JSON.stringify(calls));
+
+  // A file dragged in from another app sends the page no pointer events, so the main process watches the cursor itself and
+  // opens the window to the mouse when it comes near the island. Here the cursor is faked, and the page is told nothing.
+  await main(({ BrowserWindow, screen }) => {
+    const w = BrowserWindow.getAllWindows()[0] as any;
+    w.__ignoreCalls = [];
+    const b = w.getBounds();
+    (globalThis as any).__fakeCursor = { x: b.x + b.width / 2, y: 20 };
+    (screen as any).getCursorScreenPoint = () => (globalThis as any).__fakeCursor;
+  });
+  await page.waitForTimeout(300);
+  const near = await main(({ BrowserWindow }) => (BrowserWindow.getAllWindows()[0] as any).__ignoreCalls as boolean[]);
+  assert.deepEqual(near, [false], 'the cursor nearing the island opens the window to the mouse, with no event from the page');
+  await main(({ BrowserWindow }) => {
+    const b = BrowserWindow.getAllWindows()[0]!.getBounds();
+    (globalThis as any).__fakeCursor = { x: b.x - 400, y: 700 };
+  });
+  await page.waitForTimeout(300);
+  const away = await main(({ BrowserWindow }) => (BrowserWindow.getAllWindows()[0] as any).__ignoreCalls as boolean[]);
+  assert.deepEqual(away, [false, true], 'and it lets clicks through again once the cursor leaves');
+  console.log('ok  the main process opens the window to the mouse near the island on its own:', JSON.stringify(away));
 
   await page.locator('.pill').click();
   await page.waitForSelector('.cluster[data-mode="panel"]');
@@ -110,6 +131,24 @@ try {
   console.log(`    global shortcut registered: ${shortcut}`);
   await page.waitForTimeout(1300);
   await page.screenshot({ path: 'e2e/out/desktop-panel.png', clip: { x: 0, y: 0, width: 640, height: 660 } });
+
+  // --- dropping a file on the island, with the panel open: the card takes over, the file is read, and the panel comes back
+  await page.evaluate(() => {
+    for (const [type, x, y, delay] of [['dragenter', 320, 200, 0], ['dragover', 330, 60, 60], ['drop', 330, 60, 500]] as const) {
+      setTimeout(() => {
+        const dt = new DataTransfer();
+        dt.items.add(new File(['- [ ] Wire up the drop test\n- Sam to send the deck by Friday'], 'Drop test.md', { type: 'text/markdown' }));
+        (document.elementFromPoint(x, y) ?? document.body).dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, dataTransfer: dt }));
+      }, delay);
+    }
+  });
+  await page.waitForSelector('.cluster[data-mode="drop"]', { timeout: 5000 });
+  await page.waitForSelector('.cluster[data-drop="reading"]', { timeout: 8000 });
+  await page.waitForSelector('.cluster[data-drop="done"]', { timeout: 12_000 });
+  assert.match((await page.locator('.drop-result strong').textContent()) ?? '', /2 tasks found/);
+  await page.waitForSelector('.cluster[data-mode="panel"]', { timeout: 6000 });
+  await page.waitForSelector('.task:has-text("Wire up the drop test")', { timeout: 4000 });
+  console.log('ok  a dropped file is swallowed, read, and its tasks land in the open panel');
 
   // --- the window cannot be steered anywhere else
   const popup = await page.evaluate(() => window.open('https://example.com', '_blank'));

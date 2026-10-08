@@ -38,7 +38,11 @@ On macOS the island sits at the top centre of the primary display, where a notch
 
 **Six moods, four stages.** Idle, Thinking, Celebrating, Alert, Sleeping and Chatty, as in the animation spec. The mascot gains a scarf at level 3, a cape at level 5 and a crown at level 8. See [`docs/mascot-states.png`](docs/mascot-states.png), or open `?gallery`.
 
-**Notes in, tasks out.** Paste text or drop a `.txt` / `.md` file. The agent pulls out the actionable items with due dates ("by Friday 3pm", "EOD", "next week"), effort, priority, owners ("Dana to send..."), and links. Repeats of tasks you already have are skipped. Only a 400-character preview of each note is kept, never the full text.
+**Notes in, tasks out.** Paste text, choose a file, or drag a `.txt` / `.md` file onto the island (see below). The agent pulls out the actionable items with due dates ("by Friday 3pm", "EOD", "next week"), effort, priority, owners ("Dana to send..."), and links. Repeats of tasks you already have are skipped. Only a 400-character preview of each note is kept, never the full text.
+
+**Drop a file on the island.** Drag a text file toward the island and it opens into a drop zone. The mascot comes out of the pill, slides along the card after your cursor, looks at the file, and opens its mouth wider the closer you get; the dashed outline wakes up when the file is over the card. Let go and the file arcs into its mouth, it gulps and chews twice, then a progress bar fills with the mascot riding its head while the note is really being read (by your model, or the offline parser). It ends on a check and "3 tasks found", then hands over to the usual message. A file it cannot use (an image, something over 1 MB) is refused with the reason, and the mascot looks away as you hold it over the card. Leaving without dropping closes the card, and each step has a small sound (open, gulp, a tick every 10 %, done) that follows the sound setting.
+
+<p align="center"><img src="docs/drop-sequence.png" width="46%" alt="Dragging a file over the island, the progress bar with the mascot riding it, and the result" /></p>
 
 **Done, detected.** Every few minutes it checks GitHub (your merged pull requests and closed issues) and Google Calendar (meetings that ended), then decides which open tasks those events finish:
 
@@ -138,7 +142,8 @@ End-to-end checks drive real browsers and a real Electron process (`npm run e2e:
 npm run e2e:demo      # walks the demo, writes screenshots to e2e/out
 npm run e2e:server    # real service + fake GitHub/Calendar: note → tasks → PR merged → done
 npm run e2e:desktop   # launches Electron (on Linux use: xvfb-run -a npm run e2e:desktop) and checks the window, bridge, click-through and lockdown
-node e2e/docs.mjs     # regenerates the screenshots in docs/
+npm run e2e:drop      # drags a real file onto the island, checks every phase, and records the sequence
+node e2e/docs.mjs     # regenerates the screenshots in docs/ (DOCS=1 npx tsx e2e/drop.ts redoes the drop image)
 ```
 
 ## What was and was not verified
@@ -149,6 +154,7 @@ Verified in the build environment: all unit and integration tests; the service o
 
 - **A live call to any real model.** No API key and no local model server were available. Claude's request shape follows the SDK types and documentation and is checked against a stub; the any-model path is checked against a fake OpenAI-compatible server (request shape, JSON mode fallback, replies wrapped in prose, missing fields, error messages). No actual Ollama, LM Studio or OpenAI call has been made. The request shape follows the SDK types and documentation and is checked against a stub, but treat the first real run as the real test. Watch the Activity tab and the Settings status for errors.
 - **Real GitHub and Google Calendar accounts.** Both are covered by fixtures and mocked HTTP only.
+- **Dragging a real file from Finder or Explorer.** The whole sequence is tested with browser drag events carrying a real `File`, in Chromium and in the Electron window. A drag that starts in another app goes through the operating system, and a click-through window cannot normally receive one, so the desktop app watches the cursor and opens the window to the mouse near the island (this is tested with a faked cursor). Whether macOS and Windows then hand the drop to the window has not been tried on those systems.
 - **macOS and Windows windowing.** Notch placement over the menu bar, always-on-top above full-screen apps, and click-through forwarding were only exercised on Linux with a virtual display.
 
 ## Known gaps and what comes next

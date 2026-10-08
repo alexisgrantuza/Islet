@@ -5,9 +5,12 @@ import { desktop } from './desktop';
 import { reducedMotion } from './motion';
 import { chimeFor, playChime, unlockAudio } from './sound';
 import { NotificationQueue, isStale } from './notify-queue';
+import { useFileDrop } from './useFileDrop';
+import type { DropState } from './useFileDrop';
 
 export type Tab = 'tasks' | 'notes' | 'activity' | 'settings';
-export type IslandMode = 'collapsed' | 'notify' | 'panel';
+/** `drop` is the card that opens while a file is held over the island and the mascot is eating it. */
+export type IslandMode = 'collapsed' | 'notify' | 'panel' | 'drop';
 /** How long since the island last had something to say: awake, dozing in a smaller pill, or slid away behind the screen edge. */
 export type IdleLevel = 'awake' | 'drowsy' | 'away';
 /** After dozing, a hiding island waits this long before it slides away. */
@@ -34,6 +37,16 @@ function showBanner(text: string): void {
   }
 }
 
+const DROP_MOOD: Record<DropState['phase'], Mood> = {
+  idle: 'idle',
+  over: 'idle',
+  swallow: 'idle',
+  chew: 'idle',
+  reading: 'thinking',
+  done: 'celebrating',
+  error: 'alert',
+};
+
 export function tabFor(n: IslandNotification): Tab {
   if (n.kind === 'digest') return 'activity';
   if (n.kind === 'degraded') return 'settings';
@@ -51,6 +64,7 @@ export interface IslandController {
   online: boolean;
   error: string | null;
   burst: Burst | null;
+  drop: DropState;
   /** Messages that came and went while you were not looking. Cleared when the panel opens. */
   unread: number;
   idle: IdleLevel;
@@ -92,6 +106,17 @@ export function useIslandController(client: IsletClient): IslandController {
   const burstId = useRef(0);
   panelOpenRef.current = panelOpen;
 
+  // Dragging a file onto the island. While it runs, the island belongs to it: messages wait, and so do their sounds.
+  const drop = useFileDrop(client, {
+    settings: () => snapshotRef.current?.state.settings,
+    onFinished: (found) => {
+      if (found !== null && panelOpenRef.current) setTab('tasks');
+    },
+  });
+  const dropActive = drop.phase !== 'idle';
+  const dropActiveRef = useRef(false);
+  dropActiveRef.current = dropActive;
+
   const pump = useCallback(() => {
     if (currentRef.current) return;
     const next = queue.current.next((n) => isStale(n, snapshotRef.current));
@@ -103,7 +128,7 @@ export function useIslandController(client: IsletClient): IslandController {
     if (next.confetti && settings && !settings.professionalMode && !reducedMotion()) {
       setBurst({ id: ++burstId.current, big: next.ttlMs > 6000 });
     }
-    if (settings && !settings.focusMode) {
+    if (settings && !settings.focusMode && !dropActiveRef.current) {
       if (settings.sound) playChime(chimeFor(next), settings.soundVolume);
       // Someone who is not looking at the island gets a desktop banner for anything that needs them.
       if (settings.banners && next.priority >= 2 && (idleRef.current !== 'awake' || document.hidden)) showBanner(next.text);
@@ -151,7 +176,7 @@ export function useIslandController(client: IsletClient): IslandController {
   }, [client, pump]);
 
   useEffect(() => {
-    if (!current || current.ttlMs === 0 || hover || busyLabel) return;
+    if (!current || current.ttlMs === 0 || hover || busyLabel || dropActive) return;
     const target = current;
     const started = Date.now();
     const timer = window.setTimeout(() => {
@@ -163,7 +188,7 @@ export function useIslandController(client: IsletClient): IslandController {
       window.clearTimeout(timer);
       if (currentRef.current === target) remaining.current -= Date.now() - started;
     };
-  }, [current, hover, busyLabel, dismiss]);
+  }, [current, hover, busyLabel, dropActive, dismiss]);
 
   useEffect(() => {
     if (!error) return;
@@ -206,14 +231,16 @@ export function useIslandController(client: IsletClient): IslandController {
   useEffect(() => {
     // Only the island itself (or an open panel, so files can be dropped on it) should catch the mouse;
     // everywhere else the transparent window must let clicks through to the apps underneath.
-    desktop?.setInteractive(panelOpen || hover);
+    // A file being dragged keeps the window catching events for the whole drag, so the card opening under the cursor
+    // cannot make the window let go of it.
+    desktop?.setInteractive(panelOpen || hover || dropActive);
     desktop?.setFocusable(panelOpen);
-  }, [panelOpen, hover]);
+  }, [panelOpen, hover, dropActive]);
 
   // Quiet for a while: doze off, then (if asked to) slide away. Anything happening or any hover wakes it.
   const idleMode = snapshot?.state.settings.idle ?? 'stay';
   const idleSeconds = snapshot?.state.settings.idleSeconds ?? 30;
-  const engaged = Boolean(current || busyLabel || panelOpen || hover || error);
+  const engaged = Boolean(current || busyLabel || panelOpen || hover || error || dropActive);
   useEffect(() => {
     if (engaged || idleMode === 'stay') {
       setIdle('awake');
@@ -261,8 +288,18 @@ export function useIslandController(client: IsletClient): IslandController {
   );
 
   const settings = snapshot?.state.settings;
-  const mode: IslandMode = panelOpen ? 'panel' : busyLabel || current ? 'notify' : 'collapsed';
-  const mood: Mood = settings?.focusMode ? 'sleeping' : busyLabel ? 'thinking' : current ? current.mood : idle !== 'awake' ? 'sleeping' : 'idle';
+  const mode: IslandMode = dropActive ? 'drop' : panelOpen ? 'panel' : busyLabel || current ? 'notify' : 'collapsed';
+  const mood: Mood = dropActive
+    ? DROP_MOOD[drop.phase]
+    : settings?.focusMode
+      ? 'sleeping'
+      : busyLabel
+        ? 'thinking'
+        : current
+          ? current.mood
+          : idle !== 'awake'
+            ? 'sleeping'
+            : 'idle';
 
   return {
     snapshot,
@@ -275,6 +312,7 @@ export function useIslandController(client: IsletClient): IslandController {
     online,
     error,
     burst,
+    drop,
     unread,
     idle,
     setTab,

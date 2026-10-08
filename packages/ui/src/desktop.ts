@@ -6,6 +6,8 @@ export interface DesktopBridge {
   setInteractive(interactive: boolean): void;
   setFocusable(focusable: boolean): void;
   quit(): void;
+  /** Where the island is drawn, so the window can catch the mouse (and files dragged from other apps) near it and nowhere else. */
+  setRegions(regions: Array<{ x: number; y: number; w: number; h: number }>): void;
   /** Shows a desktop notification from the main process. */
   notify(title: string, body: string): void;
   onTogglePanel(listener: () => void): () => void;

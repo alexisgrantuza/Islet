@@ -3,16 +3,20 @@ import type { IslandNotification } from '@islet/core';
 import type { IsletClient } from '../client';
 import type { IslandController } from '../controller';
 import { useChoreography } from '../choreography';
+import { desktop } from '../desktop';
+import { regionsFor } from '../regions';
 import { Mascot } from '../mascot/Mascot';
 import { useTypewriter } from '../motion';
-import { FlameIcon } from './icons';
+import type { DropState } from '../useFileDrop';
+import { CheckIcon, FlameIcon } from './icons';
 import { Panel } from './Panel';
 
-const WIDTH = { collapsed: 188, notify: 352, panel: 444 } as const;
+const WIDTH = { collapsed: 188, notify: 352, panel: 444, drop: 360 } as const;
 /** The pill when dozing: just the mascot. */
 const DROWSY_WIDTH = 64;
 const COLLAPSED_HEIGHT = 40;
 const PANEL_HEIGHT = 596;
+const DROP_HEIGHT = 130;
 
 type Content = { type: 'busy'; label: string } | { type: 'notice'; n: IslandNotification };
 
@@ -29,6 +33,7 @@ export function Island({ c, client }: { c: IslandController; client: IsletClient
   const measure = useRef<HTMLDivElement>(null);
   const [noticeHeight, setNoticeHeight] = useState(92);
   const [viewportHeight, setViewportHeight] = useState(window.innerHeight);
+  const [viewportWidth, setViewportWidth] = useState(window.innerWidth);
   const lastContent = useRef<Content | null>(null);
 
   useEffect(() => {
@@ -36,7 +41,10 @@ export function Island({ c, client }: { c: IslandController; client: IsletClient
     if (!el) return;
     const observer = new ResizeObserver(() => setNoticeHeight(Math.ceil(el.getBoundingClientRect().height)));
     observer.observe(el);
-    const onResize = () => setViewportHeight(window.innerHeight);
+    const onResize = () => {
+      setViewportHeight(window.innerHeight);
+      setViewportWidth(window.innerWidth);
+    };
     window.addEventListener('resize', onResize);
     return () => {
       observer.disconnect();
@@ -49,7 +57,18 @@ export function Island({ c, client }: { c: IslandController; client: IsletClient
   const content = live ?? lastContent.current;
 
   const width = idle !== 'awake' ? DROWSY_WIDTH : WIDTH[shown];
-  const height = shown === 'collapsed' ? COLLAPSED_HEIGHT : shown === 'notify' ? noticeHeight : Math.min(PANEL_HEIGHT, viewportHeight - 24);
+  const height =
+    shown === 'collapsed' ? COLLAPSED_HEIGHT : shown === 'notify' ? noticeHeight : shown === 'drop' ? DROP_HEIGHT : Math.min(PANEL_HEIGHT, viewportHeight - 24);
+  // Tell the desktop window where the island is, so it catches the mouse (and files dragged from other apps) there and only there.
+  useEffect(() => {
+    desktop?.setRegions(
+      regionsFor({ viewportWidth, top: desktop.platform === 'win32' ? 8 : 0, mode: shown, slot, width, height, away: idle === 'away' }),
+    );
+  }, [viewportWidth, shown, slot, width, height, idle]);
+
+  const phase = c.drop.phase;
+  // The mouth, eyes and arms answer to the cursor only while the mascot is being fed.
+  const feeding = phase === 'over' || phase === 'swallow' || phase === 'chew';
 
   return (
     <div
@@ -59,6 +78,9 @@ export function Island({ c, client }: { c: IslandController; client: IsletClient
       data-slot={slot}
       data-fx={fx ?? undefined}
       data-idle={idle !== 'awake' ? idle : undefined}
+      data-drop={phase !== 'idle' ? phase : undefined}
+      data-gape={feeding ? 'true' : undefined}
+      data-refuse={phase === 'over' && !c.drop.readable ? 'true' : undefined}
       data-mood={c.mood}
       data-calm={calm ? 'true' : undefined}
       style={{ '--w': `${width}px`, '--h': `${height}px` }}
@@ -77,12 +99,18 @@ export function Island({ c, client }: { c: IslandController; client: IsletClient
         </div>
       </div>
 
+      <div class="view view-drop" inert={shown !== 'drop'} aria-hidden={shown !== 'drop'}>
+        <DropCard drop={c.drop} />
+      </div>
+
       <div class="view view-panel" inert={shown !== 'panel'} aria-hidden={shown !== 'panel'}>
         {snapshot && <Panel c={c} client={client} snapshot={snapshot} />}
       </div>
 
       <div class="sr-only" role="status" aria-live={c.notification && c.notification.priority >= 2 ? 'assertive' : 'polite'}>
-        {c.busyLabel ?? (c.notification ? `${c.notification.text}${c.notification.xp !== undefined ? ` Plus ${c.notification.xp} experience points.` : ''}` : '')}
+        {phase !== 'idle'
+          ? dropAnnouncement(c.drop)
+          : c.busyLabel ?? (c.notification ? `${c.notification.text}${c.notification.xp !== undefined ? ` Plus ${c.notification.xp} experience points.` : ''}` : '')}
       </div>
     </div>
 
@@ -91,7 +119,7 @@ export function Island({ c, client }: { c: IslandController; client: IsletClient
       <div class="mascot-x">
         <div class="mascot-y">
           <div class="mascot-fx">
-            <Mascot mood={c.busyLabel ? 'thinking' : c.mood} stage={stage} size={64} calm={calm} label="Islet" />
+            <Mascot mood={phase !== 'idle' ? c.mood : c.busyLabel ? 'thinking' : c.mood} stage={stage} size={64} calm={calm} label="Islet" />
           </div>
         </div>
       </div>
@@ -241,6 +269,58 @@ function ImpactLayer() {
         {Array.from({ length: 7 }, (_, i) => (
           <i key={i} />
         ))}
+      </div>
+    </div>
+  );
+}
+
+function dropAnnouncement(drop: DropState): string {
+  switch (drop.phase) {
+    case 'over':
+      return drop.readable ? 'Drop the file to have it read.' : 'Only text files can be read.';
+    case 'swallow':
+    case 'chew':
+      return `Taking ${drop.fileName}.`;
+    case 'reading':
+      return `Reading ${drop.fileName}.`;
+    default:
+      return drop.message;
+  }
+}
+
+/** The card that opens while a file is held over the island, then reads it. The mascot is not part of it; it lives in its own layer. */
+function DropCard({ drop }: { drop: DropState }) {
+  // The card closes after the sequence ends, so it keeps showing the last thing it said while it shrinks.
+  const last = useRef(drop);
+  if (drop.phase !== 'idle') last.current = drop;
+  const shown = last.current;
+  const phase = shown.phase === 'idle' ? 'over' : shown.phase;
+  const hiding = phase === 'swallow' || phase === 'chew';
+  return (
+    <div class="drop-card" data-phase={hiding ? 'swallow' : phase} data-readable={shown.readable ? undefined : 'false'}>
+      <svg class="drop-ring" aria-hidden="true" focusable="false">
+        <rect x="0.75" y="0.75" rx="23" ry="23" />
+      </svg>
+      <div class="drop-layer drop-over">
+        <strong>{shown.readable ? (shown.count > 1 ? 'Drop to read the first one' : 'Drop it here') : 'Text files only, for now'}</strong>
+        <small>{shown.readable ? 'I will pull the tasks out of it' : 'A .txt or .md file works best'}</small>
+      </div>
+      <div class="drop-layer drop-reading">
+        <span class="drop-name">Reading {shown.fileName}</span>
+        <span class="drop-pct">{shown.percent}%</span>
+        <div class="drop-bar">
+          <i />
+        </div>
+      </div>
+      <div class="drop-layer drop-result">
+        <span class="drop-check">
+          <CheckIcon size={12} />
+        </span>
+        <strong>{shown.message}</strong>
+      </div>
+      <div class="drop-layer drop-error">
+        <strong>Could not use that</strong>
+        <small>{shown.message}</small>
       </div>
     </div>
   );

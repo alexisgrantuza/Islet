@@ -13,6 +13,7 @@ contextBridge.exposeInMainWorld('islet', {
   setInteractive: (interactive: boolean) => ipcRenderer.send('islet:interactive', Boolean(interactive)),
   setFocusable: (focusable: boolean) => ipcRenderer.send('islet:focusable', Boolean(focusable)),
   quit: () => ipcRenderer.send('islet:quit'),
+  setRegions: (rects: unknown) => ipcRenderer.send('islet:regions', rects),
   notify: (title: string, body: string) => ipcRenderer.send('islet:notify', String(title), String(body)),
   onTogglePanel: (listener: () => void) => {
     const handler = () => listener();

@@ -1,7 +1,7 @@
 import type { IslandNotification } from '@islet/core';
 
 /** Short chimes made in code, so there are no audio files to ship. Each kind of message has its own. */
-export type Chime = 'done' | 'level' | 'ask' | 'alert' | 'info';
+export type Chime = 'done' | 'level' | 'ask' | 'alert' | 'info' | 'open' | 'gulp' | 'tick';
 
 /** A completion that also levelled you up or hit a streak milestone stays up longer (7s), which is how it is told apart here. */
 export function chimeFor(n: Pick<IslandNotification, 'kind' | 'priority' | 'ttlMs'>): Chime {
@@ -42,6 +42,10 @@ interface Note {
   ring: number;
   gain: number;
   type?: OscillatorType;
+  /** Glide to this pitch over the note. */
+  to?: number;
+  /** One clean tone, no overtones. */
+  plain?: boolean;
 }
 
 const SCORES: Record<Chime, Note[]> = {
@@ -70,12 +74,21 @@ const SCORES: Record<Chime, Note[]> = {
   ],
   // One quiet pluck.
   info: [{ at: 0, hz: 880, ring: 0.45, gain: 0.55 }],
+  // A file is being held over the island: a small upward blip, like a mouth opening.
+  open: [{ at: 0, hz: 392, to: 659.25, ring: 0.16, gain: 0.5, plain: true }],
+  // The file is swallowed: two quick falling blips.
+  gulp: [
+    { at: 0, hz: 440, to: 196, ring: 0.17, gain: 0.9, plain: true },
+    { at: 0.11, hz: 330, to: 165, ring: 0.15, gain: 0.7, plain: true },
+  ],
+  // One step of the progress bar.
+  tick: [{ at: 0, hz: 2400, ring: 0.04, gain: 0.3, plain: true }],
 };
 
 /** A struck-bell voice: a sine with a few quieter overtones that die away faster than the fundamental. */
 function ring(ctx: AudioContext, out: AudioNode, start: number, note: Note): void {
   const partials: Array<[number, number, number]> =
-    note.type === 'triangle'
+    note.type === 'triangle' || note.plain
       ? [[1, 1, 1]]
       : [
           [1, 1, 1],
@@ -86,8 +99,9 @@ function ring(ctx: AudioContext, out: AudioNode, start: number, note: Note): voi
     const osc = ctx.createOscillator();
     const env = ctx.createGain();
     osc.type = note.type ?? 'sine';
-    osc.frequency.value = note.hz * ratio;
     const end = start + note.ring * life;
+    osc.frequency.setValueAtTime(note.hz * ratio, start);
+    if (note.to) osc.frequency.exponentialRampToValueAtTime(note.to * ratio, Math.max(start + 0.02, end - 0.01));
     env.gain.setValueAtTime(0.0001, start);
     env.gain.exponentialRampToValueAtTime(note.gain * level, start + 0.008);
     env.gain.exponentialRampToValueAtTime(0.0001, end);

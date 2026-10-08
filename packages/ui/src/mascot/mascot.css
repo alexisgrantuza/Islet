@@ -9,6 +9,7 @@
   --m-alert: #ff5a4f;
   --m-paper: #f5f5f7;
   --m-zzz: #8a8a94;
+  --m-tongue: #ff7a68;
 }
 .mascot .mb { fill: var(--m-body); }
 .mascot .ms { fill: var(--m-shade); }
@@ -22,6 +23,7 @@
 .mascot .mw { fill: var(--m-paper); }
 .mascot .m-shadow { fill: #000; opacity: 0.35; }
 .mascot .zz { fill: var(--m-zzz); }
+.mascot .mt { fill: var(--m-tongue); }
 
 /* The mascot is one SVG; the mood attribute on the wrapper decides which face parts and effects are shown. */
 .mascot {
@@ -163,3 +165,28 @@
   .mascot[data-mood='celebrating'] .m-arm-l { transform: rotate(140deg); }
   .mascot[data-mood='celebrating'] .m-arm-r { transform: rotate(-140deg); }
 }
+
+/* ---- being fed a file: the mouth, eyes and arms answer to variables the page sets from the cursor ---- */
+.cluster[data-gape] .mascot-slot .m-mouth:not(.mouth-gape) { display: none; }
+.cluster[data-gape] .mascot-slot .mouth-gape { display: inline; }
+.mascot .gape-shape {
+  transform-box: fill-box;
+  transform-origin: 50% 18%;
+  transform: scale(calc(0.3 + var(--gape, 0) * 0.7), calc(0.08 + var(--gape, 0) * 0.92));
+  transition: transform 0.1s ease-out;
+}
+.cluster[data-gape] .mascot-slot .eyes-open {
+  animation: none;
+  transform: translate(calc(var(--look-x, 0) * 3.6px), calc(var(--look-y, 0) * 2.8px)) scale(calc(1 + var(--gape, 0) * 0.14));
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  transition: transform 0.14s ease-out;
+}
+.cluster[data-gape] .mascot-slot .m-face {
+  transform: translate(calc(var(--look-x, 0) * 1.8px), calc(6px + var(--look-y, 0) * 1.4px));
+  transition: transform 0.14s ease-out;
+}
+.cluster[data-gape] .mascot-slot .m-arm-l { transform: rotate(calc(14deg + var(--gape, 0) * 40deg)); }
+.cluster[data-gape] .mascot-slot .m-arm-r { transform: rotate(calc(-14deg - var(--gape, 0) * 40deg)); }
+/* The whole body leans toward what it is looking at. `rotate` is its own property, so it composes with the squash effects. */
+.cluster[data-gape] .mascot-slot .mascot-fx { rotate: calc(var(--look-x, 0) * 5deg); transition: rotate 0.18s ease-out; }

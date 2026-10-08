@@ -4,6 +4,8 @@ import { fileURLToPath } from 'node:url';
 import { BrowserWindow, Menu, Notification, Tray, app, globalShortcut, ipcMain, nativeImage, screen, session } from 'electron';
 import { createService } from '@islet/server';
 import type { Service } from '@islet/server';
+import { shouldIgnore, sanitizeRects } from './hit-test';
+import type { Rect } from './hit-test';
 import { trayIconPng } from './icon';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -12,6 +14,23 @@ const WINDOW_HEIGHT = 660;
 const SHORTCUT = 'CommandOrControl+Shift+Space';
 
 let service: Service | undefined;
+
+// Whether the window lets clicks through. The page says when it needs the mouse (panel open, pointer over the island,
+// a file being dragged) and where it is drawn; the cursor is checked against that every few milliseconds.
+let wantsMouse = false;
+let regions: Rect[] = [];
+let ignoring = true;
+const POLL_MS = 40;
+
+function updateMouseGate(): void {
+  if (!win || win.isDestroyed()) return;
+  const cursor = screen.getCursorScreenPoint();
+  const bounds = win.getBounds();
+  const next = shouldIgnore({ cursor: { x: cursor.x - bounds.x, y: cursor.y - bounds.y }, rects: regions, wantsMouse });
+  if (next === ignoring) return;
+  ignoring = next;
+  win.setIgnoreMouseEvents(next, { forward: true });
+}
 let win: BrowserWindow | undefined;
 let tray: Tray | undefined;
 
@@ -144,7 +163,14 @@ async function start(): Promise<void> {
 
   const owner = (sender: Electron.WebContents) => win !== undefined && sender === win.webContents;
   ipcMain.on('islet:interactive', (event, interactive: unknown) => {
-    if (owner(event.sender)) win!.setIgnoreMouseEvents(interactive !== true, { forward: true });
+    if (!owner(event.sender)) return;
+    wantsMouse = interactive === true;
+    updateMouseGate();
+  });
+  ipcMain.on('islet:regions', (event, rects: unknown) => {
+    if (!owner(event.sender)) return;
+    regions = sanitizeRects(rects, { width: WINDOW_WIDTH, height: WINDOW_HEIGHT });
+    updateMouseGate();
   });
   ipcMain.on('islet:focusable', (event, focusable: unknown) => {
     if (!owner(event.sender)) return;
@@ -164,6 +190,7 @@ async function start(): Promise<void> {
 
   win = createWindow(service);
   place();
+  setInterval(updateMouseGate, POLL_MS).unref();
   screen.on('display-metrics-changed', place);
   screen.on('display-added', place);
   screen.on('display-removed', place);

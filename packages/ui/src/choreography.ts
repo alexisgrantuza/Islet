@@ -5,7 +5,7 @@ import type { IslandMode } from './controller';
 import { reducedMotion } from './motion';
 
 /** Where the mascot is. `near` and `strike` are only used while it re-enters the pill. */
-export type Slot = 'pill' | 'near' | 'strike' | 'side' | 'dock';
+export type Slot = 'pill' | 'near' | 'strike' | 'side' | 'dock' | 'drop';
 /** The effect that is playing, if any. While one plays the pill is drawn by the liquid layer. */
 export type Fx = 'leaving' | 'suck' | 'slash' | 'punch';
 export type EnterStyle = 'suck' | 'slash' | 'punch';
@@ -28,7 +28,7 @@ const ARRIVE_MS = 420;
 
 const STYLES: EnterStyle[] = ['suck', 'slash', 'punch'];
 
-const slotFor = (mode: IslandMode): Slot => (mode === 'panel' ? 'dock' : mode === 'notify' ? 'side' : 'pill');
+const slotFor = (mode: IslandMode): Slot => (mode === 'panel' ? 'dock' : mode === 'notify' ? 'side' : mode === 'drop' ? 'drop' : 'pill');
 
 let lastStyle: EnterStyle | null = null;
 function pickStyle(chosen: MotionStyle): EnterStyle {
@@ -77,6 +77,9 @@ export function useChoreography(target: IslandMode, rootRef: RefObject<HTMLEleme
       set({ shown: target, slot: slotFor(target), fx: null });
     } else if (target === 'panel') {
       set({ shown: 'panel', slot: 'dock', fx: null });
+    } else if (target === 'drop') {
+      // The mascot stays inside; the island opens around it, so there is nothing to hop out of.
+      set({ shown: 'drop', slot: 'drop', fx: null });
     } else if (target === 'notify') {
       if (current.shown === 'collapsed' && current.slot === 'pill') {
         const wake = wasAsleep.current ? WAKE_MS : 0;

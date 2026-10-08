@@ -20,7 +20,6 @@ export function NotesTab({ snapshot, client, report }: TabProps) {
   const [title, setTitle] = useState('');
   const [text, setText] = useState('');
   const [fileName, setFileName] = useState<string | undefined>();
-  const [dragging, setDragging] = useState(false);
   const [sending, setSending] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const busy = sending || snapshot.runtime.agentBusy;
@@ -71,26 +70,8 @@ export function NotesTab({ snapshot, client, report }: TabProps) {
     }
   }
 
-  const drop = (event: DragEvent) => {
-    event.preventDefault();
-    setDragging(false);
-    const file = event.dataTransfer?.files?.[0];
-    if (file) loadFile(file).catch(report);
-  };
-
   return (
-    <div
-      class={`tab notes-tab ${dragging ? 'dragging' : ''}`}
-      onDragEnter={(e) => {
-        e.preventDefault();
-        setDragging(true);
-      }}
-      onDragOver={(e) => e.preventDefault()}
-      onDragLeave={(e) => {
-        if (e.currentTarget === e.target) setDragging(false);
-      }}
-      onDrop={drop}
-    >
+    <div class="tab notes-tab">
       <form class="composer" onSubmit={send}>
         <div class="samples" role="group" aria-label="Sample notes">
           <span>Try a sample</span>
@@ -167,7 +148,6 @@ export function NotesTab({ snapshot, client, report }: TabProps) {
           </ul>
         </section>
       )}
-      {dragging && <div class="drop-hint">Drop a text file to read it</div>}
     </div>
   );
 }
