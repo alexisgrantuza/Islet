@@ -509,6 +509,7 @@ export class Engine {
       timezone: next.timezone,
       professionalMode: Boolean(next.professionalMode),
       motion: next.motion,
+      islets: Boolean(next.islets),
       sound: Boolean(next.sound),
       soundVolume: next.soundVolume,
       banners: Boolean(next.banners),

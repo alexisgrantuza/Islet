@@ -5,10 +5,12 @@ import type { IslandController } from '../controller';
 import { useChoreography } from '../choreography';
 import { desktop } from '../desktop';
 import { regionsFor } from '../regions';
+import { useIslets } from '../useIslets';
 import { Mascot } from '../mascot/Mascot';
-import { useTypewriter } from '../motion';
+import { reducedMotion, useTypewriter } from '../motion';
 import type { DropState } from '../useFileDrop';
 import { CheckIcon, FlameIcon } from './icons';
+import { Islets } from './Islets';
 import { Panel } from './Panel';
 
 const WIDTH = { collapsed: 188, notify: 352, panel: 444, drop: 360 } as const;
@@ -17,6 +19,8 @@ const DROWSY_WIDTH = 64;
 const COLLAPSED_HEIGHT = 40;
 const PANEL_HEIGHT = 596;
 const DROP_HEIGHT = 130;
+/** The mascot waits beside a message, this far past the island's left edge; the islets make room for it. */
+const NOTICE_MASCOT_REACH = 84;
 
 type Content = { type: 'busy'; label: string } | { type: 'notice'; n: IslandNotification };
 
@@ -70,6 +74,17 @@ export function Island({ c, client }: { c: IslandController; client: IsletClient
   // The mouth, eyes and arms answer to the cursor only while the mascot is being fed.
   const feeding = phase === 'over' || phase === 'swallow' || phase === 'chew';
 
+  // While a note is being read the islets come out to play, unless the person would rather they did not: switched off,
+  // professional or focus mode, simple motion, or a system that asks for less movement.
+  const settings = snapshot?.state.settings;
+  const playful = Boolean(settings?.islets) && !calm && !settings?.focusMode && settings?.motion !== 'simple' && !reducedMotion();
+  useIslets(root, {
+    playful,
+    working: phase === 'reading' || (Boolean(c.busyLabel) && (shown === 'notify' || shown === 'panel')),
+    outcome: !playful ? undefined : phase === 'error' ? 'error' : 'done',
+    leftReach: shown === 'notify' ? NOTICE_MASCOT_REACH : 0,
+  });
+
   return (
     <div
       class="cluster"
@@ -88,6 +103,7 @@ export function Island({ c, client }: { c: IslandController; client: IsletClient
     {/* A strip along the top edge that wakes a hidden island; the island itself is mostly off-screen. */}
     <div class="wake-zone" onPointerEnter={() => c.setHover(true)} onPointerLeave={() => c.setHover(false)} aria-hidden="true" />
     <Liquid />
+    <Islets />
     <div class="island" onPointerEnter={() => c.setHover(true)} onPointerLeave={() => c.setHover(false)}>
 
       <Pill c={c} inert={shown !== 'collapsed'} />

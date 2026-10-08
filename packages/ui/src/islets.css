@@ -1,0 +1,172 @@
+/*
+ * Islets: three small islands that come out while a note is being read, go round the big one, and talk.
+ * They are made of the same black as the island and hold no controls. The page moves them (see useIslets.ts); this only
+ * says how one looks. Anything that is not in `.islets` is untouched by it.
+ */
+.islets {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+/* Each islet is a point that is moved about. On the near side of the ring it is above the island, on the far side behind it. */
+.islet {
+  --eye: var(--accent);
+  --tint: #ffd9c8;
+  --bubble-ink: #1c1411;
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  z-index: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+.islet[data-i='1'] { --eye: #f5f5f7; --tint: #f5f5f7; }
+.islet[data-i='2'] { --eye: var(--info); --tint: #d9e6ff; }
+.islet[data-on] { visibility: visible; will-change: translate; }
+.islet[data-front] { z-index: 1; }
+
+.islet-body {
+  position: absolute;
+  left: -16px;
+  top: -11px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 32px;
+  height: 22px;
+  border-radius: 11px;
+  background: #000;
+  box-shadow:
+    0 0 0 0.5px rgba(255, 255, 255, 0.26),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    0 8px 14px -6px rgba(0, 0, 0, 0.62);
+  /* Squash and stretch pivot near the bottom, so a jump looks like it pushes off from something. */
+  transform-origin: 50% 70%;
+}
+.islet-eye {
+  width: 4px;
+  height: 6.8px;
+  border-radius: 2.4px;
+  background: var(--eye);
+  /* They look where they are going, or at whoever they are talking to. */
+  translate: calc(var(--look, 0) * 1.8px) 0;
+  transition: translate 0.22s var(--ease);
+  animation: islet-blink 4.6s linear infinite;
+}
+.islet[data-i='1'] .islet-eye { animation-duration: 5.4s; animation-delay: -1.9s; }
+.islet[data-i='2'] .islet-eye { animation-duration: 4.1s; animation-delay: -0.7s; }
+@keyframes islet-blink {
+  0%, 93%, 100% { scale: 1 1; }
+  96.5% { scale: 1 0.12; }
+}
+/* Pleased: the eyes turn into little arcs. */
+.islet[data-happy] .islet-eye {
+  height: 3.4px;
+  border-radius: 4px 4px 0 0;
+  animation: none;
+  translate: 0 0.8px;
+}
+
+/* ---- speech bubbles ---- */
+.islet-bubble {
+  position: absolute;
+  left: 0;
+  top: -15px;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 26px;
+  margin-left: -21px;
+  border-radius: 13px;
+  background: var(--tint);
+  color: var(--bubble-ink);
+  box-shadow: 0 9px 18px -9px rgba(0, 0, 0, 0.62), 0 0 0 0.5px rgba(0, 0, 0, 0.16);
+  /* It sits above the islet, leaning toward whoever it is talking to, and grows out of its tail. */
+  translate: calc(var(--lean, 0) * 8px) -100%;
+  transform-origin: calc(50% - var(--lean, 0) * 8px) 100%;
+  scale: 0.3;
+  opacity: 0;
+  transition: scale 0.4s var(--spring-bouncy), opacity 0.16s ease;
+}
+.islet-bubble::after {
+  content: '';
+  position: absolute;
+  bottom: -3.5px;
+  left: calc(50% - 4px - var(--lean, 0) * 8px);
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--tint);
+  rotate: 45deg;
+  z-index: -1;
+}
+.islet[data-say] .islet-bubble { scale: 1; opacity: 1; }
+
+/* What a bubble holds is chosen by its kind, which stays after it closes so the content does not vanish while it shrinks. */
+.b-dots, .b-bars, .b-glyph { display: none; }
+.islet[data-kind='dots'] .b-dots { display: flex; }
+.islet[data-kind='bars'] .b-bars { display: flex; }
+.islet[data-kind='glyph'] .b-glyph { display: block; }
+
+.b-dots { align-items: center; gap: 3.5px; }
+.b-dots i {
+  width: 4.5px;
+  height: 4.5px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: islet-dot 0.9s ease-in-out infinite;
+}
+.b-dots i:nth-child(2) { animation-delay: 0.14s; }
+.b-dots i:nth-child(3) { animation-delay: 0.28s; }
+@keyframes islet-dot {
+  0%, 60%, 100% { translate: 0 0; opacity: 0.4; }
+  30% { translate: 0 -2.8px; opacity: 1; }
+}
+
+/* A line of text, drawn in as it appears. */
+.b-bars { flex-direction: column; align-items: flex-start; gap: 3.5px; width: 26px; }
+.b-bars i {
+  display: block;
+  height: 3.4px;
+  border-radius: 2px;
+  background: currentColor;
+  opacity: 0.78;
+  width: calc(var(--w1, 70) * 0.26px);
+  transform-origin: 0 50%;
+}
+.b-bars i:nth-child(2) { width: calc(var(--w2, 40) * 0.26px); }
+/* `beat` flips with every new line; two names for one animation are what let it run again. */
+.islet[data-beat='0'] .b-bars i { animation: islet-line-a 0.36s var(--spring) both; }
+.islet[data-beat='1'] .b-bars i { animation: islet-line-b 0.36s var(--spring) both; }
+.islet[data-beat='0'] .b-bars i:nth-child(2) { animation-delay: 0.11s; }
+.islet[data-beat='1'] .b-bars i:nth-child(2) { animation-delay: 0.11s; }
+@keyframes islet-line-a { from { scale: 0 1; } to { scale: 1 1; } }
+@keyframes islet-line-b { from { scale: 0 1; } to { scale: 1 1; } }
+
+.b-glyph { width: 18px; height: 18px; overflow: visible; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.b-glyph .dot { fill: currentColor; stroke: none; }
+.b-glyph > g { display: none; }
+.islet[data-glyph='ask'] .g-ask,
+.islet[data-glyph='wow'] .g-wow,
+.islet[data-glyph='ok'] .g-ok,
+.islet[data-glyph='note'] .g-note { display: inline; }
+.islet[data-beat='0'] .b-glyph { animation: islet-pop-a 0.42s var(--spring-bouncy) both; }
+.islet[data-beat='1'] .b-glyph { animation: islet-pop-b 0.42s var(--spring-bouncy) both; }
+@keyframes islet-pop-a { from { scale: 0.2; rotate: -14deg; } to { scale: 1; rotate: 0deg; } }
+@keyframes islet-pop-b { from { scale: 0.2; rotate: -14deg; } to { scale: 1; rotate: 0deg; } }
+
+/* When a bubble that is already open changes what it shows, it gives a small nudge (two names, so it can run again). */
+.islet[data-swap='0'] .islet-bubble { animation: islet-nudge-a 0.26s var(--ease); }
+.islet[data-swap='1'] .islet-bubble { animation: islet-nudge-b 0.26s var(--ease); }
+@keyframes islet-nudge-a { 40% { scale: 1.1 0.92; } }
+@keyframes islet-nudge-b { 40% { scale: 1.1 0.92; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .islets { display: none; }
+}

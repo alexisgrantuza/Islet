@@ -44,6 +44,10 @@ On macOS the island sits at the top centre of the primary display, where a notch
 
 <p align="center"><img src="docs/drop-sequence.png" width="46%" alt="Dragging a file over the island, the progress bar with the mascot riding it, and the result" /></p>
 
+**Islets at play.** A read that takes more than about a second (a hosted model, a local one that has to think) is not left to a bar sitting at 90 %. Three small islets slip out of the island's bottom edge, go round it, passing behind and in front of it, and every few seconds two of them meet at one end and have a little chat in speech bubbles (typing dots, a line of text, a small reaction) while the third watches from the other end. They squash, stretch and lean as they move, look at whoever they are talking to, and hop. When the reading is done they cheer together and slip back in. They are decoration only: they never take a click, they do not come out for a quick read, and they keep clear of the mascot when it waits beside a message. They play round the drop card, beside a busy message, or at the foot of the open panel when a note is read from the Notes tab. **Settings > Animation > Islets at play** turns them off; professional mode, focus mode, *Simple* motion and the system's reduced-motion setting turn them off too. `npm run e2e:islets` records them against a slow model on a dark and a light desktop and cuts contact sheets into `e2e/out`.
+
+<p align="center"><img src="docs/islets.png" width="60%" alt="Islets circling the island and chatting while a slow model reads a note" /></p>
+
 **Done, detected.** Every few minutes it checks GitHub (your merged pull requests and closed issues) and Google Calendar (meetings that ended), then decides which open tasks those events finish:
 
 | Confidence | What happens |
@@ -80,7 +84,7 @@ Without any of this, Islet still works: it uses a built-in parser for notes and 
 
 Open the panel, then **Settings > Connections**. Secrets are stored in a file only your user can read and are never sent back to the interface.
 
-- **AI model: Claude or any other.** Under *AI model* pick **Claude** (paste an Anthropic API key; the default model is `claude-opus-5-5`) or **Any model**, which talks to anything that speaks the OpenAI chat API: OpenAI, OpenRouter, Groq, Together, **Ollama, LM Studio, llama.cpp, vLLM**. Pick a preset (it fills in the address), type the model name, add a key if the service wants one, press **Save**, then **Test connection**. If the model is unreachable or answers badly, Islet falls back to the built-in parser and tells you once. Smaller local models are handled with care: JSON mode is used when the server supports it and skipped when it does not, and replies wrapped in prose, code fences or reasoning blocks are still read.
+- **AI model: Claude or any other.** Under *AI model* pick **Claude** (paste an Anthropic API key; the default model is `claude-opus-5-5`) or **Any model**, which talks to anything that speaks the OpenAI chat API: OpenAI, OpenRouter, Groq, Together, **Ollama, LM Studio, llama.cpp, vLLM**. Pick a preset (it fills in the address), type the model name, add a key if the service wants one, press **Save**, then **Test connection**. If the model is unreachable or answers badly, Islet falls back to the built-in parser and tells you once. Smaller local models are handled with care: JSON mode is used when the server supports it and skipped when it does not, and replies wrapped in prose, code fences or reasoning blocks are still read. Models that think before they answer (Kimi K2, DeepSeek R1 and the like) are handled too: Islet waits up to three minutes for a reply, reads only the answer and not the reasoning that comes with it, sends no temperature or other sampling settings (some of these models fix them and refuse any other value), and if the server cuts a reply off before the answer because the reasoning used up its output allowance, it asks once more with a bigger one (`max_tokens` 16384) and remembers. The islets keep the island company while it waits.
 - **GitHub.** Paste a fine-grained personal access token with read-only access to pull requests and issues.
 - **Google Calendar.** In Google Calendar open *Settings > your calendar > Integrate calendar* and copy the **Secret address in iCal format**. Recurring meetings, cancelled instances and moved instances are handled.
 
@@ -145,6 +149,7 @@ npm run e2e:demo      # walks the demo, writes screenshots to e2e/out
 npm run e2e:server    # real service + fake GitHub/Calendar: note → tasks → PR merged → done
 npm run e2e:desktop   # launches Electron (on Linux use: xvfb-run -a npm run e2e:desktop) and checks the window, bridge, click-through and lockdown
 npm run e2e:drop      # drags a real file onto the island, checks every phase, and records the sequence
+npm run e2e:islets    # a slow model reads a dropped note: the islets come out, circle, chat, cheer and go home (and stay away when they should)
 node e2e/docs.mjs     # regenerates the screenshots in docs/ (DOCS=1 npx tsx e2e/drop.ts redoes the drop image)
 ```
 
@@ -157,6 +162,7 @@ Verified in the build environment: all unit and integration tests; the service o
 - **A live call to any real model.** No API key and no local model server were available. Claude's request shape follows the SDK types and documentation and is checked against a stub; the any-model path is checked against a fake OpenAI-compatible server (request shape, JSON mode fallback, replies wrapped in prose, missing fields, error messages). No actual Ollama, LM Studio or OpenAI call has been made. The request shape follows the SDK types and documentation and is checked against a stub, but treat the first real run as the real test. Watch the Activity tab and the Settings status for errors.
 - **Real GitHub and Google Calendar accounts.** Both are covered by fixtures and mocked HTTP only.
 - **Dragging a real file from Finder or Explorer.** The whole sequence is tested with browser drag events carrying a real `File`, in Chromium and in the Electron window. A drag that starts in another app goes through the operating system, and a click-through window cannot normally receive one, so the desktop app watches the cursor and opens the window to the mouse near the island (this is tested with a faked cursor). Whether macOS and Windows then hand the drop to the window has not been tried on those systems.
+- **How the islets feel on a real desktop.** Their motion is a small simulation with unit tests (positions stay finite and on screen for minutes, conversations never overlap, the cheer and the way home end cleanly), and the page was checked in Chromium and in the Electron window against a model that takes 6 to 16 seconds, on a dark and a light backdrop. How they look over your own wallpaper, and how smoothly they run on a slow machine, has not been tried.
 - **macOS and Windows windowing.** Notch placement over the menu bar, always-on-top above full-screen apps, and click-through forwarding were only exercised on Linux with a virtual display.
 
 ## Known gaps and what comes next

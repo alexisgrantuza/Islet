@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import electronPath from 'electron';
@@ -149,6 +151,72 @@ try {
   await page.waitForSelector('.cluster[data-mode="panel"]', { timeout: 6000 });
   await page.waitForSelector('.task:has-text("Wire up the drop test")', { timeout: 4000 });
   console.log('ok  a dropped file is swallowed, read, and its tasks land in the open panel');
+
+  // --- a model that takes its time: the islets come out inside the window, take no clicks, and go home when it is done
+  const slow = createServer((req, res) => {
+    const chunks: Buffer[] = [];
+    req.on('data', (c: Buffer) => chunks.push(c));
+    req.on('end', () => {
+      const wantsTasks = Buffer.concat(chunks).toString().includes('<note');
+      setTimeout(
+        () => {
+          const tasks = [
+            { title: 'Call the vendor about the venue', details: null, due: null, effort: 'S', priority: 'normal', links: [], duplicate_of: null },
+            { title: 'Send the icons to Priya', details: null, due: null, effort: 'S', priority: 'high', links: [], duplicate_of: null },
+          ];
+          const content = wantsTasks ? JSON.stringify({ summary: 'Two tasks.', tasks }) : 'OK';
+          res.writeHead(200, { 'content-type': 'application/json' });
+          res.end(JSON.stringify({ choices: [{ index: 0, finish_reason: 'stop', message: { role: 'assistant', content } }] }));
+        },
+        wantsTasks ? 5500 : 20,
+      );
+    });
+  });
+  await new Promise<void>((resolve) => slow.listen(0, '127.0.0.1', resolve));
+  try {
+    const slowUrl = `http://127.0.0.1:${(slow.address() as AddressInfo).port}/v1`;
+    await page.evaluate(async (url) => {
+      const meta = (document.querySelector('meta[name="islet-token"]') as HTMLMetaElement).content;
+      await fetch('/api/config', {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json', 'x-islet-token': meta },
+        body: JSON.stringify({ provider: 'openai-compatible', llmBaseUrl: url, llmModel: 'kimi-k2.6' }),
+      });
+    }, slowUrl);
+    await page.evaluate(() => {
+      for (const [type, x, y, delay] of [['dragenter', 320, 200, 0], ['dragover', 330, 60, 60], ['drop', 330, 60, 500]] as const) {
+        setTimeout(() => {
+          const dt = new DataTransfer();
+          dt.items.add(new File(['- [ ] Call the vendor about the venue\n- Priya to send the icons by Monday'], 'Venue.md', { type: 'text/markdown' }));
+          (document.elementFromPoint(x, y) ?? document.body).dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, dataTransfer: dt }));
+        }, delay);
+      }
+    });
+    await page.waitForSelector('.cluster[data-drop="reading"]', { timeout: 8000 });
+    await page.waitForSelector('.islets[data-state="play"]', { state: 'attached', timeout: 6000 });
+    await page.waitForTimeout(2600);
+    const out = await page.evaluate(() =>
+      Array.from(document.querySelectorAll<HTMLElement>('.islet'))
+        .filter((el) => el.hasAttribute('data-on'))
+        .map((el) => {
+          const r = (el.querySelector('.islet-body') as HTMLElement).getBoundingClientRect();
+          return { x: r.left + r.width / 2, y: r.top + r.height / 2, events: getComputedStyle(el).pointerEvents };
+        }),
+    );
+    assert.equal(out.length, 3, 'all three islets are out');
+    for (const s of out) {
+      assert.ok(s.x > 0 && s.x < 640 && s.y > 0 && s.y < 660, `inside the 640x660 window (${s.x.toFixed(0)}, ${s.y.toFixed(0)})`);
+      assert.equal(s.events, 'none');
+    }
+    await page.screenshot({ path: 'e2e/out/desktop-islets.png', clip: { x: 0, y: 0, width: 640, height: 260 } });
+    await page.waitForSelector('.cluster[data-drop="done"]', { timeout: 12_000 });
+    await page.waitForSelector('.islets[data-state="off"]', { state: 'attached', timeout: 4000 });
+    assert.match((await page.locator('.drop-result strong').textContent()) ?? '', /2 tasks found/);
+    await page.waitForSelector('.task:has-text("Send the icons to Priya")', { timeout: 6000 });
+    console.log('ok  with a slow model the islets play inside the window, take no clicks, and go home when the tasks arrive');
+  } finally {
+    await new Promise<void>((resolve) => slow.close(() => resolve()));
+  }
 
   // --- the window cannot be steered anywhere else
   const popup = await page.evaluate(() => window.open('https://example.com', '_blank'));

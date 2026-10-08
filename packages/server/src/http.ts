@@ -243,6 +243,7 @@ export function startHttpServer(options: HttpOptions & { port: number; host: str
         define<Partial<Settings>>({
           professionalMode: flag(b.professionalMode, 'professionalMode'),
           motion: oneOf(b.motion, 'motion', MOTION_STYLES),
+          islets: flag(b.islets, 'islets'),
           sound: flag(b.sound, 'sound'),
           soundVolume: num(b.soundVolume, 'soundVolume'),
           banners: flag(b.banners, 'banners'),

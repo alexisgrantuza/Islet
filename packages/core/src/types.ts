@@ -146,6 +146,8 @@ export interface Settings {
   timezone: string;
   professionalMode: boolean;
   motion: MotionStyle;
+  /** Small islets play around the island and chat while a note is being read. */
+  islets: boolean;
   /** Play a short built-in chime with each message. */
   sound: boolean;
   /** 0 to 1. */

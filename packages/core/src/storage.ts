@@ -23,6 +23,7 @@ export function defaultSettings(timezone: string): Settings {
     timezone,
     professionalMode: false,
     motion: 'random',
+    islets: true,
     sound: true,
     soundVolume: 0.6,
     banners: true,

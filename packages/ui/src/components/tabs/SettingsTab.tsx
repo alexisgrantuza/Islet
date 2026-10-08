@@ -120,6 +120,13 @@ export function SettingsTab({ snapshot, client, report }: TabProps) {
             ))}
           </select>
         </label>
+        <Toggle
+          icon={<SparkleIcon size={16} />}
+          label="Islets at play"
+          description="While a note takes a while to read, a few small islets come out, go round the island and chat. Off in professional mode, in focus mode and with Simple motion."
+          checked={settings.islets}
+          onChange={(islets) => update({ islets })}
+        />
       </section>
 
       <section aria-label="Sound and notifications">

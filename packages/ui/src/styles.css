@@ -1,4 +1,5 @@
 @import './mascot/mascot.css';
+@import './islets.css';
 
 :root {
   color-scheme: dark;

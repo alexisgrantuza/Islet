@@ -18,6 +18,8 @@ Five small files to drag onto the island. They test two things at once: how the 
 4. Open the **Tasks** tab and compare with the answer key below.
 5. Repeat with the other files.
 
+A correct list does not by itself prove your model did the reading: the built-in parser also finds all ten tasks in `product-sync.md`, and Islet falls back to it quietly if the model fails. The label below is the proof, and `monday-brain-dump.txt` is the better test, because the built-in parser only finds three of its seven.
+
 The label under the Notes box tells you who did the reading: *Claude is reading*, *Your model is reading*, or *Offline parser*. If you see *Offline parser* after connecting a model, the model failed and Islet fell back. Settings > AI model shows the reason (for example, "The model did not answer with JSON that Islet could read").
 
 ## What to look for in the drag-and-drop
@@ -25,6 +27,7 @@ The label under the Notes box tells you who did the reading: *Claude is reading*
 - **Hold a file over the island without dropping it.** The pill opens into a drop zone with a dashed outline. The mascot comes out, slides along the card after your cursor, looks at it, and opens its mouth wider as you get closer. The outline turns peach when the file is over the card.
 - **Move the file away.** The card closes by itself.
 - **Drop it.** The file arcs into the mouth, the mascot gulps and chews twice, then a bar fills with the mascot riding its head while the note is really being read. It finishes with a check and "10 tasks found", then the usual message appears. Each step has a small sound.
+- **Wait for a slow model.** If your model takes more than a second or so, three small islets slip out of the bottom of the card and play round it while it reads: they go behind and in front, two of them stop for a chat in speech bubbles, then they cheer together when the tasks arrive and slip back in. A thinking model (Kimi K2, DeepSeek R1) is the best way to see them. A quick read, such as the built-in parser, never shows them.
 - **Drag `not-a-note.png`.** The outline goes red, the card says "Text files only, for now", and the mascot looks away. Drop it and you get the reason and nothing is added.
 - **Drop `product-sync.md` a second time.** Nothing new should be added, because repeats of open tasks are skipped. The card says *Nothing new: all 10 are already on your list*.
 - **A file over 1 MB** is refused too. To make one: `head -c 1100000 /dev/zero | tr '\0' 'a' > big.txt`.
