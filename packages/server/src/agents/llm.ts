@@ -33,6 +33,14 @@ export class LlmFormatError extends Error {
   }
 }
 
+/** The reply was cut off by the server's limit before the model had finished, which a thinking model can do while it is still reasoning. */
+export class LlmTruncatedError extends Error {
+  constructor() {
+    super('The model ran out of room before it finished answering. A thinking model can use its whole allowance on reasoning; a model that answers directly, or a larger limit, avoids this.');
+    this.name = 'LlmTruncatedError';
+  }
+}
+
 /** Turns a failure into something a person can act on, including the common local-server mistakes. */
 export function explainLlmError(error: unknown, baseUrl: string): string {
   if (error instanceof LlmHttpError) {
@@ -42,7 +50,7 @@ export function explainLlmError(error: unknown, baseUrl: string): string {
     if (error.status === 400 || error.status === 422) return `The server rejected the request${detail(error.body)}.`;
     return `The server returned an error (${error.status})${detail(error.body)}.`;
   }
-  if (error instanceof LlmFormatError) return error.message;
+  if (error instanceof LlmFormatError || error instanceof LlmTruncatedError) return error.message;
   const e = error as { name?: string; cause?: { code?: string }; message?: string };
   if (e?.name === 'TimeoutError' || e?.name === 'AbortError') return 'The model took too long to answer. A local model may still be loading.';
   const code = e?.cause?.code;
@@ -107,10 +115,22 @@ export interface LlmAgentOptions {
   timeoutMs?: number;
 }
 
+/** What a thinking model is given to reason and answer in once a smaller default has cut it off. */
+const ROOMY_MAX_TOKENS = 16_384;
+
+interface Reply {
+  content: string;
+  /** The server stopped the reply because of its length limit, not because the model was finished. */
+  truncated: boolean;
+}
+
 /**
  * Reads notes and judges completions with any OpenAI-compatible chat endpoint: OpenAI, OpenRouter, Groq, Together,
  * Ollama, LM Studio, vLLM, llama.cpp and so on. Local models are the reason for the care taken over the reply: it may be
  * wrapped in prose or code fences, preceded by reasoning, or have fields missing, so it is read leniently and validated.
+ *
+ * Only the model, the messages and (when the server allows it) JSON mode are sent. Sampling settings are left alone on
+ * purpose: some models pin them and refuse any other value.
  */
 export class LlmAgent implements Agent {
   readonly name = 'llm' as const;
@@ -118,6 +138,8 @@ export class LlmAgent implements Agent {
   private readonly timeoutMs: number;
   /** Servers that reject `response_format` are remembered so later calls skip the failed attempt. */
   private jsonMode = true;
+  /** Set once a reply has been cut off, so the following calls ask for room straight away. */
+  private maxTokens: number | undefined;
 
   constructor(private readonly options: LlmAgentOptions) {
     this.fetchFn = options.fetch ?? fetch;
@@ -137,25 +159,38 @@ export class LlmAgent implements Agent {
   /** A tiny request used by the Settings "Test connection" button. */
   async test(): Promise<{ ms: number; reply: string }> {
     const started = Date.now();
-    const reply = await this.chat([{ role: 'user', content: 'Reply with the single word OK.' }], false);
-    return { ms: Date.now() - started, reply: reply.replace(/<think>[\s\S]*?<\/think>/gi, '').trim().slice(0, 40) };
+    const { content } = await this.chat([{ role: 'user', content: 'Reply with the single word OK.' }], false);
+    return { ms: Date.now() - started, reply: content.replace(/<think>[\s\S]*?<\/think>/gi, '').trim().slice(0, 40) };
   }
 
   private async ask<S extends z.ZodType>(schema: S, system: string, user: string): Promise<z.infer<S>> {
-    const content = await this.chat(
-      [
-        { role: 'system', content: system },
-        { role: 'user', content: user },
-      ],
-      true,
-    );
-    const parsed = schema.safeParse(extractJson(content));
-    if (!parsed.success) throw new LlmFormatError();
-    return parsed.data;
+    const messages = [
+      { role: 'system', content: system },
+      { role: 'user', content: user },
+    ];
+    const read = (reply: Reply): z.infer<S> | undefined => {
+      try {
+        const parsed = schema.safeParse(extractJson(reply.content));
+        return parsed.success ? parsed.data : undefined;
+      } catch {
+        return undefined;
+      }
+    };
+    let reply = await this.chat(messages, true);
+    let data = read(reply);
+    if (data === undefined && reply.truncated && this.maxTokens === undefined) {
+      // A thinking model can spend a small default allowance on reasoning and be stopped before it answers. Ask again with
+      // room to do both, and remember it for next time.
+      this.maxTokens = ROOMY_MAX_TOKENS;
+      reply = await this.chat(messages, true);
+      data = read(reply);
+    }
+    if (data === undefined) throw reply.truncated ? new LlmTruncatedError() : new LlmFormatError();
+    return data;
   }
 
-  private async chat(messages: Array<{ role: string; content: string }>, wantJson: boolean): Promise<string> {
-    const send = async (json: boolean): Promise<string> => {
+  private async chat(messages: Array<{ role: string; content: string }>, wantJson: boolean): Promise<Reply> {
+    const send = async (json: boolean): Promise<Reply> => {
       const response = await this.fetchFn(`${this.options.baseUrl}/chat/completions`, {
         method: 'POST',
         headers: {
@@ -167,20 +202,23 @@ export class LlmAgent implements Agent {
           messages,
           stream: false,
           ...(json ? { response_format: { type: 'json_object' } } : {}),
+          ...(this.maxTokens !== undefined ? { max_tokens: this.maxTokens } : {}),
         }),
         signal: AbortSignal.timeout(this.timeoutMs),
       });
       const text = await response.text();
       if (!response.ok) throw new LlmHttpError(response.status, text);
-      let body: { choices?: Array<{ message?: { content?: unknown } }> };
+      let body: { choices?: Array<{ message?: { content?: unknown }; finish_reason?: unknown }> };
       try {
         body = JSON.parse(text);
       } catch {
         throw new LlmFormatError();
       }
-      const content = body.choices?.[0]?.message?.content;
-      if (typeof content !== 'string' || !content.trim()) throw new LlmFormatError();
-      return content;
+      const choice = body.choices?.[0];
+      const content = typeof choice?.message?.content === 'string' ? choice.message.content : '';
+      const truncated = choice?.finish_reason === 'length';
+      if (!content.trim() && !truncated) throw new LlmFormatError();
+      return { content, truncated };
     };
 
     const json = wantJson && this.jsonMode;

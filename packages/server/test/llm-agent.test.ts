@@ -1,17 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import type { ExtractionInput, MatchInput } from '@islet/core';
-import { LlmAgent, LlmHttpError, explainLlmError, extractJson } from '../src/agents/llm';
+import { LlmAgent, LlmFormatError, LlmHttpError, LlmTruncatedError, explainLlmError, extractJson } from '../src/agents/llm';
 
 type Call = { url: string; headers: Record<string, string>; body: Record<string, any> };
 
-/** A fake OpenAI-compatible server. Each reply is the `content` of the first choice, or an HTTP error. */
-function fakeServer(replies: Array<string | { status: number; body?: string }>) {
+/** A fake OpenAI-compatible server. Each reply is the `content` of the first choice, a whole choice, or an HTTP error. */
+function fakeServer(replies: Array<string | { status: number; body?: string } | { choice: Record<string, unknown> }>) {
   const calls: Call[] = [];
   const fetchFn = (async (url: string, init: RequestInit) => {
     calls.push({ url, headers: init.headers as Record<string, string>, body: JSON.parse(String(init.body)) });
     const reply = replies[Math.min(calls.length - 1, replies.length - 1)]!;
-    if (typeof reply !== 'string') return new Response(reply.body ?? '{}', { status: reply.status });
-    return new Response(JSON.stringify({ choices: [{ message: { role: 'assistant', content: reply } }] }), { status: 200 });
+    if (typeof reply === 'string') return new Response(JSON.stringify({ choices: [{ message: { role: 'assistant', content: reply } }] }), { status: 200 });
+    if ('choice' in reply) return new Response(JSON.stringify({ choices: [reply.choice] }), { status: 200 });
+    return new Response(reply.body ?? '{}', { status: reply.status });
   }) as unknown as typeof fetch;
   return { fetchFn, calls };
 }
@@ -114,6 +115,72 @@ describe('LlmAgent reply handling', () => {
   it('fails clearly when the reply is not JSON at all', async () => {
     const { fetchFn } = fakeServer(['I would be happy to help with that!']);
     await expect(new LlmAgent({ baseUrl: 'http://x/v1', model: 'm', fetch: fetchFn }).extractTasks(extraction)).rejects.toThrow(/did not answer with JSON/);
+  });
+});
+
+describe('thinking models', () => {
+  const agent = (fetchFn: typeof fetch) => new LlmAgent({ baseUrl: 'https://api.moonshot.ai/v1', apiKey: 'sk-test', model: 'kimi-k2.6', fetch: fetchFn });
+  const cutOff = (content = '') => ({ choice: { index: 0, finish_reason: 'length', message: { role: 'assistant', content, reasoning_content: 'Let me work through the note line by line...' } } });
+
+  it('sends nothing but the model, the messages and JSON mode, because some models pin their sampling settings', async () => {
+    const { fetchFn, calls } = fakeServer([good]);
+    await agent(fetchFn).extractTasks(extraction);
+    expect(Object.keys(calls[0]!.body).sort()).toEqual(['messages', 'model', 'response_format', 'stream']);
+  });
+
+  it('reads the answer and leaves the reasoning that comes with it alone', async () => {
+    const reply = {
+      choice: {
+        index: 0,
+        finish_reason: 'stop',
+        message: { role: 'assistant', content: good, reasoning_content: 'Maybe the answer is {"tasks": []} but let me check again.' },
+      },
+    };
+    const { fetchFn } = fakeServer([reply]);
+    const result = await agent(fetchFn).extractTasks(extraction);
+    expect(result.tasks.map((t) => t.title)).toEqual(['Send the signed contract']);
+  });
+
+  it('asks again with room when a reply is cut off before the answer, and remembers', async () => {
+    const { fetchFn, calls } = fakeServer([cutOff(), good, good]);
+    const llm = agent(fetchFn);
+    expect((await llm.extractTasks(extraction)).tasks).toHaveLength(1);
+    await llm.extractTasks(extraction);
+    expect(calls.map((c) => c.body.max_tokens)).toEqual([undefined, 16384, 16384]);
+  });
+
+  it('also retries when the answer itself was cut off half way', async () => {
+    const { fetchFn, calls } = fakeServer([cutOff('{"summary": "Found one", "tasks": [{"title": "Send the sig'), good]);
+    const result = await agent(fetchFn).extractTasks(extraction);
+    expect(result.tasks).toHaveLength(1);
+    expect(calls).toHaveLength(2);
+  });
+
+  it('says so plainly when even that is not enough, and only tries twice', async () => {
+    const { fetchFn, calls } = fakeServer([cutOff(), cutOff()]);
+    const error = await agent(fetchFn)
+      .extractTasks(extraction)
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(LlmTruncatedError);
+    expect(explainLlmError(error, 'https://api.moonshot.ai/v1')).toMatch(/^The model ran out of room before it finished answering/);
+    expect(calls).toHaveLength(2);
+  });
+
+  it('does not ask again for an answer that was finished but is not JSON', async () => {
+    const { fetchFn, calls } = fakeServer([{ choice: { index: 0, finish_reason: 'stop', message: { role: 'assistant', content: 'Here is a summary in prose.' } } }]);
+    await expect(agent(fetchFn).extractTasks(extraction)).rejects.toBeInstanceOf(LlmFormatError);
+    expect(calls).toHaveLength(1);
+  });
+
+  it('treats an empty finished answer as unreadable, not as cut off', async () => {
+    const { fetchFn } = fakeServer([{ choice: { index: 0, finish_reason: 'stop', message: { role: 'assistant', content: '' } } }]);
+    await expect(agent(fetchFn).extractTasks(extraction)).rejects.toBeInstanceOf(LlmFormatError);
+  });
+
+  it('answers the connection test even when a model replies with something longer than OK', async () => {
+    const { fetchFn } = fakeServer(['OK.']);
+    const result = await agent(fetchFn).test();
+    expect(result.reply).toBe('OK.');
   });
 });
 
