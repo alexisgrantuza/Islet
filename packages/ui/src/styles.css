@@ -832,3 +832,5 @@ input[type='range']::-webkit-slider-thumb { appearance: none; width: 16px; heigh
   .drop-ring rect, .drop-card[data-phase='done'] .drop-check { animation: none !important; }
   .drop-layer, .drop-ring { transition: none !important; }
 }
+
+.drop-tip { margin-top: -2px; }

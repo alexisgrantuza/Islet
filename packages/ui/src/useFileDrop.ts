@@ -161,9 +161,14 @@ export function useFileDrop(client: IsletClient, options: FileDropOptions): Drop
       const probe = probeDrag(event.dataTransfer?.types, event.dataTransfer?.items);
       if (!probe.files) return;
       event.preventDefault();
-      depth++;
       lastOver = performance.now();
-      if (live.current.phase === 'idle') begin(probe);
+      // A drag that arrives while a file is being processed is ignored, and must not leave the count out of step for the next one.
+      if (live.current.phase === 'idle') {
+        depth = 1;
+        begin(probe);
+      } else if (live.current.phase === 'over') {
+        depth++;
+      }
     };
 
     const onOver = (event: DragEvent) => {

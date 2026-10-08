@@ -127,6 +127,7 @@ export function NotesTab({ snapshot, client, report }: TabProps) {
             {busy ? 'Reading…' : 'Extract tasks'}
           </button>
         </div>
+        <p class="muted-note drop-tip">Tip: drag a .txt or .md file onto the island, from anywhere, and it is read right away.</p>
       </form>
 
       {snapshot.state.notes.length > 0 && (

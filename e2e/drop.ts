@@ -102,6 +102,9 @@ try {
   console.log('ok  the file takes flight as a chip');
   await page.waitForFunction(() => document.querySelector('.cluster')?.getAttribute('data-drop') === 'reading', null, { timeout: 4000 });
   assert.match((await page.locator('.drop-name').textContent()) ?? '', /Reading Product sync\.md/);
+  // Another drag passing by while the file is being read is ignored, and does not upset the next one.
+  await drag('dragenter', 640, 40);
+  assert.equal(await phase(), 'reading');
   await page.waitForFunction(() => parseInt(document.querySelector('.drop-pct')?.textContent ?? '0', 10) >= 45, null, { timeout: 8000 });
   await shot('reading');
   await page.waitForFunction(() => document.querySelector('.cluster')?.getAttribute('data-drop') === 'done', null, { timeout: 12_000 });
@@ -126,7 +129,8 @@ try {
   await page.waitForTimeout(1500);
   await drag('dragenter', 640, 40);
   await page.waitForFunction(() => document.querySelector('.cluster')?.getAttribute('data-drop') === 'over', null, { timeout: 3000 });
-  await drag('dragleave', 0, 0);
+  // Real coordinates, so it is the count of enters and leaves that closes the card, not the position.
+  await drag('dragleave', 300, 200);
   await page.waitForFunction(() => !document.querySelector('.cluster')?.hasAttribute('data-drop'), null, { timeout: 3000 });
   console.log('ok  leaving without dropping closes the card');
 
