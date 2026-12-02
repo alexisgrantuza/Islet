@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en" id="top">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#151419">
+  <title>Islet — A little buddy for your desktop</title>
+  <meta name="description" content="Meet Islet, a tiny desktop companion that finds tasks in your notes, notices finished work, and celebrates your wins. Download for Windows or try the browser demo.">
+  <meta property="og:title" content="Islet — Big work. Little buddy.">
+  <meta property="og:description" content="A tiny companion for the top of your screen. Turn notes into tasks and give finished work a little celebration.">
+  <meta property="og:type" content="website">
+  <meta property="og:image" content="https://islet-desktop-companion.primdecor10.chatgpt.site/assets/habitat.webp">
+  <link rel="icon" type="image/png" href="./assets/buddy-mark.png">
+  <link rel="preload" href="./assets/bricolage.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="./style.css">
+  <script src="./app.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <svg aria-hidden="true" class="symbols" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <symbol id="spark" viewBox="0 0 20 20"><path fill="currentColor" d="M9 0h2v5h2v2h2v2h5v2h-5v2h-2v2h-2v5H9v-5H7v-2H5v-2H0V9h5V7h2V5h2z"/></symbol>
+      <symbol id="windows" viewBox="0 0 20 20"><path fill="currentColor" d="M1 2.7 8.5 1.6v7.5H1zm9.1-1.3L19 0v9.1h-8.9zM1 10.8h7.5v7.6L1 17.3zm9.1 0H19V20l-8.9-1.4z"/></symbol>
+      <symbol id="download-icon" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></g></symbol>
+      <symbol id="play" viewBox="0 0 24 24"><path d="m8 4 12 8-12 8z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+      <symbol id="pause" viewBox="0 0 24 24"><path d="M7 5v14M16 5v14" fill="none" stroke="currentColor" stroke-width="3"/></symbol>
+      <symbol id="monitor" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="4" width="19" height="13" rx="2"/><path d="M8 21h8m-4-4v4"/></g></symbol>
+      <symbol id="moon" viewBox="0 0 24 24"><path d="M20 15.3A8.8 8.8 0 0 1 8.7 4 8.8 8.8 0 1 0 20 15.3Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+      <symbol id="smile" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M8 14q4 4.5 8 0m-7-5v1m6-1v1"/></g></symbol>
+      <symbol id="github" viewBox="0 0 16 16"><path fill="currentColor" d="M8 0a8 8 0 0 0-2.53 15.59c.4.07.55-.17.55-.39l-.01-1.49c-2.23.49-2.7-1.08-2.7-1.08-.36-.93-.89-1.18-.89-1.18-.73-.5.06-.49.06-.49.8.06 1.23.83 1.23.83.72 1.22 1.88.87 2.34.67.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.96 0-.88.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.22 2.2.82A7.7 7.7 0 0 1 8 3.71c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.08-1.87 3.75-3.65 3.95.29.25.54.74.54 1.49l-.01 2.23c0 .22.14.46.55.38A8 8 0 0 0 8 0Z"/></symbol>
+      <symbol id="calendar" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" d="M3 4h18v14l-3 3H3zM3 8h18m-4 13v-4h4"/><path fill="none" stroke="currentColor" stroke-width="1.35" d="M7 11.1q4-1.4 3.1 1.1-.4 1-2.1 1.2 2.8-.2 2.4 1.6-.5 1.7-3.7.6m6.3-3.3 2-1.6V16"/></symbol>
+      <symbol id="markdown" viewBox="0 0 24 24"><rect x="1.2" y="4.7" width="21.6" height="14.6" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M4.6 15.8V8.3l3.6 3.5 3.6-3.5v7.5m5.4-7.5v6.2m-2.8-2.8 2.8 3 2.8-3" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
+      <symbol id="cpu" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.65"><rect x="5.5" y="5.5" width="13" height="13" rx="2"/><rect x="9" y="9" width="6" height="6" rx=".6"/><path d="M9 2v3m6-3v3m-6 14v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3"/></g></symbol>
+      <symbol id="file" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M5 2h9l5 5v15H5ZM14 2v6h5M8 12h8m-8 4h6"/></g></symbol>
+      <symbol id="check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    </defs>
+  </svg>
+  <header class="site-header">
+    <div class="shell nav-row">
+      <a class="brand" href="#top" aria-label="Islet home"><img src="./assets/buddy-mark.png" width="35" height="32" alt="">Islet</a>
+      <nav aria-label="Main navigation"><a href="#companion">Companion</a><a href="#features">Features</a><a href="#faq">FAQ</a></nav>
+      <a class="button nav-download" href="#download"><svg><use href="#download-icon"/></svg>Get Islet</a>
+    </div>
+  </header>
+  <main id="main">
+    <div class="hero-wrap">
+      <section class="hero shell" aria-labelledby="hero-title">
+        <div class="hero-copy">
+          <div class="eyebrow"><span class="pixel-cross" aria-hidden="true"></span>Desktop companion</div>
+          <h1 id="hero-title">Big work.<br><span>Little buddy.</span><span class="headline-stars" aria-hidden="true"><svg><use href="#spark"/></svg><svg><use href="#spark"/></svg></span></h1>
+          <p>Meet Islet, the tiny companion that lives at the top of your screen. Turn messy notes into tasks and give every win a little celebration.</p>
+          <div class="actions">
+            <a class="button primary" data-download href="./downloads/islet-windows-x64.zip" download><svg><use href="#windows"/></svg>Download for Windows</a>
+            <a class="button secondary" href="./demo.html"><svg><use href="#play"/></svg>Try the demo</a>
+          </div>
+          <div class="version"><span class="availability" aria-hidden="true"></span>v0.1.0 <i></i> Windows x64</div>
+        </div>
+        <div id="companion" class="habitat" role="group" aria-labelledby="habitat-title">
+          <div class="window-bar"><span><svg><use href="#monitor"/></svg><span id="habitat-title">islet.habitat</span></span><div class="window-dots" aria-hidden="true"><i></i><i></i><i></i></div></div>
+          <div class="scene" data-mood="idle">
+            <img class="scene-art" src="./assets/habitat.webp" width="1200" height="800" alt="A floating island of wildflowers and pine trees beneath a violet night sky" fetchpriority="high">
+            <span class="firefly f1"></span><span class="firefly f2"></span><span class="firefly f3"></span><span class="firefly f4"></span>
+            <div class="buddy-anchor"><span class="buddy-shadow"></span><img id="buddy" src="./assets/buddy-idle.png" width="48" height="45" alt=""><span id="speech" class="speech" role="status">hi, human!</span></div>
+            <button type="button" id="motion" class="motion" aria-label="Pause habitat animation" title="Pause habitat animation"><svg><use href="#pause"/></svg></button>
+          </div>
+          <div class="habitat-controls" aria-label="Companion mood" role="group"><span class="mood-label">Mood</span>
+            <button type="button" data-mood="idle" aria-pressed="true"><svg><use href="#smile"/></svg>Idle</button>
+            <button type="button" data-mood="focus" aria-pressed="false"><svg><use href="#moon"/></svg>Focus</button>
+            <button type="button" data-mood="cheer" aria-pressed="false"><svg><use href="#spark"/></svg>Celebrate</button>
+          </div>
+        </div>
+      </section>
+    </div>
+    <div class="integrations"><div class="shell integration-row"><span class="mono rail-title">Works with</span><span><svg><use href="#github"/></svg>GitHub</span><span><svg><use href="#calendar"/></svg>Google Calendar</span><span><svg><use href="#markdown"/></svg>Markdown</span><span><svg><use href="#cpu"/></svg>Local models</span></div></div>
+    <section class="shell features section" id="features">
+      <div class="eyebrow"><span class="pixel-cross"></span>In your corner</div>
+      <h2>Little things, handled<span class="accent">.</span></h2>
+      <div class="feature-grid">
+        <article class="feature-card notes-card">
+          <div class="mini-art" aria-hidden="true"><div class="note-sheet back"></div><div class="note-sheet front"><span><svg><use href="#file"/></svg>meeting.md</span><b></b><b></b><b></b></div><span class="mini-tag"><svg><use href="#check"/></svg>Tasks found</span></div>
+          <div class="card-copy"><h3>Notes in. Tasks out.</h3><p>Drop a text or Markdown file on your island. Islet picks out the action items, owners, and due dates.</p></div>
+        </article>
+        <article class="feature-card sync-card">
+          <div class="mini-art" aria-hidden="true"><div class="merge-receipt"><span class="merge-icon"><svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="6" cy="4" r="2"/><circle cx="6" cy="20" r="2"/><circle cx="18" cy="17" r="2"/><path d="M6 6v12m0-10c1 5 10 2 12 7"/></g></svg></span><span>Pull request merged<small>GitHub · #142</small></span></div><span class="mini-tag"><svg><use href="#check"/></svg>Task complete</span></div>
+          <div class="card-copy"><h3>Done gets noticed.</h3><p>Connect GitHub or Google Calendar. Islet spots finished work and checks with you when a match is uncertain.</p></div>
+        </article>
+        <article class="feature-card xp-card">
+          <div class="mini-art" aria-hidden="true"><img src="./assets/buddy-cheer.png" width="48" height="45" alt=""><span class="xp-float">+25 XP</span><svg class="xp-spark"><use href="#spark"/></svg><div class="xp-track"><i></i></div></div>
+          <div class="card-copy"><h3>Wins feel like wins.</h3><p>Finish a task to earn XP. Build a streak, level up, and watch your buddy graduate from a scarf to a crown.</p></div>
+        </article>
+      </div>
+    </section>
+    <section id="faq" class="shell questions section" aria-labelledby="faq-title">
+      <div><div class="eyebrow"><span class="pixel-cross"></span>Before you download</div><h2 id="faq-title">A few good<br>questions<span class="accent">.</span></h2></div>
+      <div class="faq-items">
+        <details open><summary>Where does Islet live?</summary><p>Islet sits in a small pill at the top of your desktop. Press Ctrl + Shift + Space on Windows to open its panel. When you need quiet, Focus mode holds updates for later.</p></details>
+        <details><summary>How do I install it?</summary><p>Download the Windows x64 ZIP, extract it, and open <strong>Islet Setup.exe</strong>. Choose <strong>Install Islet</strong>. Setup downloads and verifies the 158 MB desktop runtime, then adds Islet to your Start menu. The setup app is unsigned.</p></details>
+        <details><summary>Can I try it on another platform?</summary><p>The desktop download is for Windows x64. On macOS or Linux, you can <a href="./demo.html">open the browser demo</a> to try Islet with sample tasks. Demo changes last for that visit.</p></details>
+        <details><summary>Do I need an AI account?</summary><p>Islet includes an offline parser for text and Markdown notes. You can also connect a local model or add your own API key for a hosted model. When you choose a hosted model, it receives the notes you ask it to read.</p></details>
+      </div>
+    </section>
+    <section id="download" class="download-section"><div class="shell download-inner"><div><div class="eyebrow"><span class="pixel-cross"></span>Get Islet</div><h2>Make room for a little buddy<span class="accent">.</span></h2></div><div class="download-actions"><a class="button primary" data-download href="./downloads/islet-windows-x64.zip" download><svg><use href="#windows"/></svg>Download for Windows</a><span class="version">v0.1.0 <i></i> Windows x64</span></div></div></section>
+  </main>
+  <footer class="shell"><a class="brand" href="#top"><img src="./assets/buddy-mark.png" width="29" height="26" alt="">Islet</a><div><a href="./demo.html">Browser demo</a><a href="#faq">FAQ</a><a href="#top">Back to top</a></div></footer>
+  <dialog id="download-help" aria-labelledby="download-title"><form method="dialog"><button class="close" aria-label="Close installation instructions">×</button></form><img src="./assets/buddy-idle.png" width="58" height="54" alt=""><h2 id="download-title">Install Islet</h2><ol><li>Extract the downloaded ZIP and open <strong>Islet Setup.exe</strong>.</li><li>Choose <strong>Install Islet</strong>. Setup downloads and verifies the 158 MB desktop runtime.</li><li>Open Islet from your Start menu. Press <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Space</kbd> to meet your buddy.</li></ol><a href="./downloads/islet-windows-x64.zip" download>Download the Windows x64 ZIP again</a></dialog>
+</body>
+</html>

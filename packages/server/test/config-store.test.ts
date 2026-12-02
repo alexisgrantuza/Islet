@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -6,6 +6,9 @@ import { createInitialState } from '@islet/core';
 import type { AppState } from '@islet/core';
 import { ConfigError, ConfigStore, DEFAULT_MODEL, normalizeIcalUrl, normalizeLlmBaseUrl } from '../src/config';
 import { FileStorage } from '../src/store';
+import { allowNativeStorageStartup, expectPrivateFiles } from './file-privacy';
+
+allowNativeStorageStartup();
 
 let dir: string;
 beforeEach(async () => {
@@ -46,11 +49,10 @@ describe('ConfigStore', () => {
     expect(config.model()).toBe('claude-haiku-4-5');
   });
 
-  it('writes a private file and reads it back in a new process', async () => {
+  it('writes a private file and reads it back in a fresh store', async () => {
     const config = new ConfigStore(dir, {});
     await config.update({ githubToken: 'ghp_abcdefghijklmnop', icalUrl: 'webcal://calendar.example.com/secret.ics' });
-    const mode = (await stat(config.file)).mode & 0o777;
-    expect(mode).toBe(0o600);
+    await expectPrivateFiles(config.file);
 
     const again = new ConfigStore(dir, {});
     await again.load();
@@ -64,6 +66,20 @@ describe('ConfigStore', () => {
     const json = JSON.stringify(config.status({ githubLogin: 'octocat' }));
     for (const secret of [KEY, 'ghp_abcdefghijklmnop', 'private-token']) expect(json).not.toContain(secret);
     expect(json).toContain('octocat');
+  });
+
+  it('keeps a failed settings update out of memory and allows a retry', async () => {
+    const dataDir = join(dir, 'blocked');
+    await writeFile(dataDir, 'synthetic fixture');
+    const config = new ConfigStore(dataDir, {});
+    await expect(config.update({ anthropicApiKey: KEY })).rejects.toThrow();
+    expect(config.anthropicApiKey()).toBeUndefined();
+
+    await rm(dataDir);
+    await mkdir(dataDir);
+    await config.update({ anthropicApiKey: KEY });
+    expect(config.anthropicApiKey()).toBe(KEY);
+    await expectPrivateFiles(config.file);
   });
 
   it('rejects values that cannot be right', async () => {
@@ -121,7 +137,7 @@ describe('FileStorage', () => {
   it('writes the state file privately', async () => {
     const file = join(dir, 'state.json');
     await new FileStorage(file, 1).save(state(1));
-    expect((await stat(file)).mode & 0o777).toBe(0o600);
+    await expectPrivateFiles(file);
   });
 });
 
@@ -147,7 +163,7 @@ describe('model connection settings', () => {
     const status = config.status();
     expect(status.llm).toEqual({ configured: true, source: 'file', baseUrl: 'http://localhost:1234/v1', model: 'qwen2.5:7b', hasKey: true });
     expect(JSON.stringify(status)).not.toContain('lm-studio-key');
-    expect((await stat(config.file)).mode & 0o777).toBe(0o600);
+    await expectPrivateFiles(config.file);
 
     await config.update({ provider: 'anthropic' });
     expect(config.llm()?.model).toBe('qwen2.5:7b');

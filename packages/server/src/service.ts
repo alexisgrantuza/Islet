@@ -1,5 +1,4 @@
 import { randomBytes } from 'node:crypto';
-import { mkdir } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { Engine, FallbackAgent, HeuristicAgent } from '@islet/core';
@@ -13,6 +12,7 @@ import { CalendarIntegration } from './integrations/calendar';
 import { GitHubIntegration } from './integrations/github';
 import type { Integration } from './integrations/types';
 import { Poller } from './poller';
+import { servicePrivateFiles } from './private-file';
 import { FileStorage } from './store';
 
 export interface ServiceOptions {
@@ -63,9 +63,9 @@ export async function createService(options: ServiceOptions = {}): Promise<Servi
   const env = options.env ?? process.env;
   const log = options.log ?? (() => {});
   const dataDir = options.dataDir ?? env.ISLET_DATA_DIR ?? join(homedir(), '.islet');
-  await mkdir(dataDir, { recursive: true, mode: 0o700 });
 
-  const config = new ConfigStore(dataDir, env);
+  const files = servicePrivateFiles(dataDir);
+  const config = new ConfigStore(dataDir, env, files.config);
   await config.load();
 
   const errors: { anthropic?: string; llm?: string } = {};
@@ -74,7 +74,7 @@ export async function createService(options: ServiceOptions = {}): Promise<Servi
   const agent = new SwitchableAgent(new HeuristicAgent());
 
   const engine = new Engine({
-    storage: new FileStorage(join(dataDir, 'state.json')),
+    storage: new FileStorage(files.state.path, undefined, files.state),
     agent,
     ...(options.clock ? { clock: options.clock } : {}),
     onError: (error) => log(`engine: ${error instanceof Error ? error.message : String(error)}`),

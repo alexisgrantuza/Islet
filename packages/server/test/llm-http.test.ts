@@ -7,6 +7,9 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createService } from '../src/service';
 import type { Service } from '../src/service';
+import { allowNativeStorageStartup } from './file-privacy';
+
+allowNativeStorageStartup();
 
 const cleanups: Array<() => Promise<void>> = [];
 afterEach(async () => {

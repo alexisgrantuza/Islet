@@ -1,5 +1,6 @@
 node_modules/
 dist/
+!landing/dist/
 coverage/
 .env
 .env.*

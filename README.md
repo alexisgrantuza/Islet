@@ -15,7 +15,9 @@ This is the MVP described in *Agentic Gamified Companion App Ideas*: a desktop i
 
 ## Try it
 
-You need Node.js 22.12 or newer.
+**Windows x64 desktop download.** [Download the Windows ZIP from this repository](https://github.com/alexisgrantuza/Islet/raw/refs/heads/main/landing/dist/downloads/islet-windows-x64.zip), extract it, and run **Islet Setup.exe**. Choose **Install Islet**, then **Open Islet**. The unsigned setup downloads and verifies Electron on first use and adds Islet to your Start menu. You can also [visit the landing page](https://islet-desktop-companion.primdecor10.chatgpt.site) or [try the browser demo](https://islet-desktop-companion.primdecor10.chatgpt.site/demo.html).
+
+**Run from source.** You need Node.js 22.12 or newer.
 
 ```bash
 npm install
@@ -82,7 +84,7 @@ Every decision is written to the **Activity** tab with its reason: *"PR #42 merg
 
 Without any of this, Islet still works: it uses a built-in parser for notes and matches events with simple rules. Connecting tools makes it smarter.
 
-Open the panel, then **Settings > Connections**. Secrets are stored in a file only your user can read and are never sent back to the interface.
+Open the panel, then **Settings > Connections**. Islet saves connection secrets in your account's private settings file. The interface shows whether a key is configured.
 
 - **AI model: Claude or any other.** Under *AI model* pick **Claude** (paste an Anthropic API key; the default model is `claude-opus-5-5`) or **Any model**, which talks to anything that speaks the OpenAI chat API: OpenAI, OpenRouter, Groq, Together, **Ollama, LM Studio, llama.cpp, vLLM**. Pick a preset (it fills in the address), type the model name, add a key if the service wants one, press **Save**, then **Test connection**. If the model is unreachable or answers badly, Islet falls back to the built-in parser and tells you once. Smaller local models are handled with care: JSON mode is used when the server supports it and skipped when it does not, and replies wrapped in prose, code fences or reasoning blocks are still read. Models that think before they answer (Kimi K2, DeepSeek R1 and the like) are handled too: Islet waits up to three minutes for a reply, reads only the answer and not the reasoning that comes with it, sends no temperature or other sampling settings (some of these models fix them and refuse any other value), and if the server cuts a reply off before the answer because the reasoning used up its output allowance, it asks once more with a bigger one (`max_tokens` 16384) and remembers. The islets keep the island company while it waits.
 - **GitHub.** Paste a fine-grained personal access token with read-only access to pull requests and issues.
@@ -130,7 +132,8 @@ The agent is deliberately **event-driven with single structured calls**, not an 
 
 - The service listens on `127.0.0.1` only, requires a per-launch token on every API call, rejects unknown `Host` and `Origin` headers (DNS-rebinding and cross-site requests), sends no CORS headers, and serves the interface with a strict Content Security Policy.
 - The desktop window has no Node access, an allow-listed preload bridge, denied popups, permissions and outside navigation, and blocks requests to any other origin.
-- Secrets sit in a `0600` file and never reach the interface; the settings screen only learns whether each is set.
+- Islet stores tasks and preferences in `state.json` and connection settings in `config.json`. On Windows, file access control lists (ACLs) restrict ordinary accounts' access to the account running Islet. Startup also repairs permissions on files from older builds, including interrupted saves and damaged-state backups. Unix saves use mode `0600`.
+- These files contain plaintext JSON. Software running as your Windows account can read them, and a local administrator can take ownership. The settings interface reports whether a secret is configured.
 - Notes are sent to Claude **only if you add an API key**. Note text is not stored.
 - Not done yet: encrypting secrets with the OS keychain (Electron `safeStorage`).
 
@@ -141,6 +144,8 @@ npm test            # 200+ unit and integration tests (engine, parsers, agents, 
 npm run typecheck   # all four packages
 npm run build       # UI + service bundle + desktop bundle
 ```
+
+The landing page is a static site in `landing/dist/`. Open its `index.html` locally or serve that directory from a static host. Run `npm run build:landing-download` on Windows x64 to rebuild both the Windows setup ZIP and the standalone demo from the current app.
 
 End-to-end checks drive real browsers and a real Electron process (`npm run e2e:idle` also checks the idle behaviour, which takes about 40 seconds). Install a browser once with `npx playwright install chromium`.
 
@@ -174,6 +179,6 @@ Mapped to the roadmap in the ideas document:
 - **Retroactive matching.** Events are matched against the tasks that exist when they arrive. A task created after its PR merged will not complete itself.
 - **More game.** Quests, boss battles, achievements and team leaderboards (the *Office Quest* and *DevPet* modes) are not built; the engine has room for them.
 - **Other formats.** Upload handles text and Markdown. Word and PDF need a parser.
-- **Packaging.** No installer, signing or auto-update yet (`electron-builder` is the usual next step).
+- **Packaging.** The landing page includes a per-user Windows x64 setup. Code signing, auto-update, and native downloads for other platforms remain open.
 - **Mobile.** iOS Live Activities and an Android overlay are the follow-on described in the ideas document; the `core` package is shareable with a mobile client.
 - **Linux.** Works with limitations; behaviour varies by desktop environment and Wayland.

@@ -1,6 +1,7 @@
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { ConfigPatch, ConfigSource, ConfigStatus, LlmProvider } from '@islet/core';
+import { PrivateFile } from './private-file';
 
 export const DEFAULT_MODEL = 'claude-opus-5-5';
 
@@ -67,17 +68,27 @@ export function normalizeIcalUrl(raw: string): string {
  */
 export class ConfigStore {
   private stored: StoredConfig = {};
+  private readonly disk: PrivateFile;
+  private pending: Promise<void> = Promise.resolve();
 
   constructor(
     readonly dir: string,
     private readonly env: Env = process.env,
-  ) {}
-
-  get file(): string {
-    return join(this.dir, 'config.json');
+    privateFile?: PrivateFile,
+  ) {
+    this.disk = privateFile ?? new PrivateFile(join(dir, 'config.json'));
   }
 
-  async load(): Promise<void> {
+  get file(): string {
+    return this.disk.path;
+  }
+
+  load(): Promise<void> {
+    return this.enqueue(() => this.read());
+  }
+
+  private async read(): Promise<void> {
+    await this.disk.prepare();
     try {
       const parsed: unknown = JSON.parse(await readFile(this.file, 'utf8'));
       if (parsed && typeof parsed === 'object') {
@@ -170,7 +181,18 @@ export class ConfigStore {
     };
   }
 
-  async update(patch: ConfigPatch): Promise<void> {
+  update(patch: ConfigPatch): Promise<void> {
+    return this.enqueue(() => this.applyPatch(patch));
+  }
+
+  // A failed patch is reported to its caller. Later patches start from the last committed settings.
+  private enqueue(operation: () => Promise<void>): Promise<void> {
+    const result = this.pending.then(operation);
+    this.pending = result.catch(() => {});
+    return result;
+  }
+
+  private async applyPatch(patch: ConfigPatch): Promise<void> {
     const next: StoredConfig = { ...this.stored };
     const apply = (key: Exclude<keyof StoredConfig, 'provider'>, value: string | null | undefined, check: (v: string) => string) => {
       if (value === undefined) return;
@@ -192,14 +214,7 @@ export class ConfigStore {
     apply('githubToken', patch.githubToken, validate('githubToken'));
     apply('icalUrl', patch.icalUrl, normalizeIcalUrl);
     apply('model', patch.model, validate('model'));
+    await this.disk.write(`${JSON.stringify(next, null, 2)}\n`);
     this.stored = next;
-    await this.persist();
-  }
-
-  private async persist(): Promise<void> {
-    await mkdir(this.dir, { recursive: true, mode: 0o700 });
-    const tmp = `${this.file}.tmp`;
-    await writeFile(tmp, `${JSON.stringify(this.stored, null, 2)}\n`, { mode: 0o600 });
-    await rename(tmp, this.file);
   }
 }

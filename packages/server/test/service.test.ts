@@ -1,11 +1,14 @@
-import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { Snapshot } from '@islet/core';
+import { createInitialState, type Snapshot } from '@islet/core';
 import { createService } from '../src/service';
 import type { Service, ServiceOptions } from '../src/service';
+import { allowNativeStorageStartup, expectPrivateFiles, grantEveryoneRead, readWindowsDescriptors } from './file-privacy';
+
+allowNativeStorageStartup();
 
 const cleanups: Array<() => Promise<void>> = [];
 afterEach(async () => {
@@ -210,7 +213,7 @@ describe('connections', () => {
     expect(saved.json.github).toMatchObject({ configured: true });
     expect(saved.json.calendar).toMatchObject({ configured: true });
     expect(JSON.stringify(saved.json)).not.toMatch(/secret/);
-    expect((await stat(join(dataDir, 'config.json'))).mode & 0o777).toBe(0o600);
+    await expectPrivateFiles(join(dataDir, 'config.json'));
 
     const state = (await call('GET', '/api/state')).json.snapshot;
     expect(state.runtime.agentMode).toBe('claude');
@@ -277,6 +280,45 @@ describe('live updates', () => {
 });
 
 describe('persistence', () => {
+  it.runIf(process.platform === 'win32')('privatizes legacy settings, tasks, and recovery files on startup', async () => {
+    const parent = await mkdtemp(join(tmpdir(), 'islet-upgrade-'));
+    cleanups.push(() => rm(parent, { recursive: true, force: true }));
+    await grantEveryoneRead(parent, true);
+    const dataDir = join(parent, "Islet's [test] data");
+    await mkdir(dataDir);
+    const state = createInitialState('UTC');
+    state.settings.professionalMode = true;
+    const configFile = join(dataDir, 'Config.JSON');
+    const stateFile = join(dataDir, 'state.json');
+    const backupFile = join(dataDir, 'state.json.corrupt-1700000000000');
+    const unrelatedFile = join(parent, 'unrelated.txt');
+    await writeFile(configFile, JSON.stringify({ model: 'claude-test-model' }));
+    await writeFile(stateFile, JSON.stringify(state));
+    await writeFile(backupFile, 'synthetic damaged state');
+    await writeFile(unrelatedFile, 'synthetic unrelated file');
+    const legacy = [configFile, stateFile, backupFile, configFile + '.tmp', stateFile + '.tmp'];
+    await writeFile(configFile + '.tmp', 'synthetic interrupted config');
+    await writeFile(stateFile + '.tmp', 'synthetic interrupted state');
+    for (const file of legacy) await grantEveryoneRead(file);
+    const before = await readWindowsDescriptors([...legacy, unrelatedFile]);
+    for (const acl of before) expect(acl.grants.some(rule => rule.sid === 'S-1-1-0' && rule.readData)).toBe(true);
+
+    const { service } = await boot({ dataDir });
+    expect(service.config.model()).toBe('claude-test-model');
+    expect(service.engine.snapshot().state.settings.professionalMode).toBe(true);
+    await service.engine.flush();
+    expect(await readFile(backupFile, 'utf8')).toBe('synthetic damaged state');
+    const leftovers = (await readdir(dataDir)).filter(name => name.endsWith('.tmp'));
+    await expectPrivateFiles(configFile, stateFile, backupFile, ...leftovers.map(name => join(dataDir, name)));
+    const [unrelated] = await readWindowsDescriptors([unrelatedFile]);
+    expect(unrelated).toEqual(before.at(-1));
+
+    await service.config.update({ model: 'claude-test-update' });
+    service.engine.setSettings({ professionalMode: false });
+    await service.engine.flush();
+    await expectPrivateFiles(configFile, stateFile);
+  }, 30_000);
+
   it('keeps tasks and progress across a restart', async () => {
     const dataDir = await mkdtemp(join(tmpdir(), 'islet-persist-'));
     cleanups.push(() => rm(dataDir, { recursive: true, force: true }));

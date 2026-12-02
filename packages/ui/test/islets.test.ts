@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import { describe, expect, it } from 'vitest';
 import type { Arena, Sim } from '../src/islets';
 import {
@@ -197,15 +198,13 @@ describe('the little simulation', () => {
         step(sim, 1 / 60, arena);
         for (let i = 0; i < ISLET_COUNT; i++) {
           const pose = poseOf(sim, i, arena);
-          expect(Number.isFinite(pose.x) && Number.isFinite(pose.y) && Number.isFinite(pose.sx) && Number.isFinite(pose.sy)).toBe(true);
-          expect(Math.abs(pose.x)).toBeLessThanOrEqual(arena.maxHalf + 16);
-          expect(pose.y).toBeGreaterThan(-14);
-          expect(pose.y).toBeLessThan(arena.height + 40);
-          expect(pose.sx).toBeGreaterThanOrEqual(0);
+          assert([pose.x, pose.y, pose.sx, pose.sy].every(Number.isFinite), 'non-finite pose');
+          assert(Math.abs(pose.x) <= arena.maxHalf + 16, 'outside horizontal bounds');
+          assert(pose.y > -14 && pose.y < arena.height + 40, 'outside vertical bounds');
+          assert(pose.sx >= 0, 'negative horizontal scale');
           // Once they have settled they are never squashed away to nothing.
-          if (sim.phase === 'play' && sim.age > 2) expect(pose.sx).toBeGreaterThan(0.6);
-          expect(pose.sx).toBeLessThan(1.8);
-          expect(pose.sy).toBeLessThan(1.8);
+          if (sim.phase === 'play' && sim.age > 2) assert(pose.sx > 0.6, 'settled islet was squashed');
+          assert(pose.sx < 1.8 && pose.sy < 1.8, 'excessive stretch');
         }
       }
     }
