@@ -1,5 +1,6 @@
 import type { AppState, Settings } from './types';
 import { emptyStreak } from './gamification';
+import { initialFocus, restoreFocus } from './focus';
 
 export interface Storage {
   load(): Promise<AppState | null>;
@@ -39,6 +40,7 @@ export function defaultSettings(timezone: string): Settings {
 export function createInitialState(timezone: string): AppState {
   return {
     version: 1,
+    focus: initialFocus(),
     welcome: { name: 'Islet', status: 'new' },
     tasks: [],
     notes: [],
@@ -58,6 +60,7 @@ export function hydrateState(stored: AppState, timezone: string): AppState {
   return {
     ...fresh,
     ...stored,
+    focus: restoreFocus(stored.focus),
     welcome: stored.welcome ?? { name: 'Islet', status: 'skipped' },
     progress: { ...fresh.progress, ...stored.progress, streak: { ...fresh.progress.streak, ...stored.progress?.streak } },
     settings: { ...fresh.settings, ...stored.settings },

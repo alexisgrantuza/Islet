@@ -5,6 +5,7 @@ export type Chime = 'done' | 'level' | 'ask' | 'alert' | 'info' | 'open' | 'gulp
 
 /** A completion that also levelled you up or hit a streak milestone stays up longer (7s), which is how it is told apart here. */
 export function chimeFor(n: Pick<IslandNotification, 'kind' | 'priority' | 'ttlMs'>): Chime {
+  if (n.kind === 'focus-ended') return 'done';
   if (n.kind === 'task-completed') return n.ttlMs >= 7000 ? 'level' : 'done';
   if (n.kind === 'completion-proposal') return 'ask';
   if (n.kind === 'deadline' || n.kind === 'overdue' || n.kind === 'streak-risk' || n.priority >= 3) return 'alert';

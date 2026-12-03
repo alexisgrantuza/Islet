@@ -4,7 +4,11 @@ A gamified, agentic work companion that lives in a pill at the top of your scree
 
 **[Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md) · [Windows beta guide](docs/windows-beta.md)**
 
-The public download is v0.1.0. This branch contains the v0.2 Windows beta candidate. Run `npm run build:beta` on Windows x64 to build a separate ZIP and demo under `dist/beta/`.
+The public download is v0.1.0. This branch contains the **v0.3.0-alpha.1 focus timer**. Run `npm run build:alpha` on Windows x64 to create `dist/alpha/downloads/islet-windows-x64.zip` and `dist/alpha/demo.html`. The unsigned installer shares the regular Islet profile and Start menu shortcut. Quit Islet and back up `%APPDATA%\Islet` before switching builds.
+
+Open **Tasks → Focus**, or choose the clock on an open task. Pick 25/5, 50/10 or custom minutes. You can pause or resume from the island. Sleep and a normal quit pause the clock. After an unexpected exit Islet restores the last saved checkpoint, normally updated every 30 seconds.
+
+When focus ends, choose **Start break**, **Focus again** or **Finish**. Use **Mark task done** separately. Only completed focus sessions contribute to today's minutes. Check **Activity** for completed sessions or change the daily goal and water reminders in the timer setup.
 
 <p align="center">
   <img src="docs/island-extracted.png" width="48%" alt="The island expanding to announce tasks found in uploaded notes" />

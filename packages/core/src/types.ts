@@ -1,3 +1,5 @@
+import type { FocusState } from './focus';
+
 export type Effort = 'S' | 'M' | 'L';
 export type Priority = 'low' | 'normal' | 'high';
 export type TaskStatus = 'open' | 'done' | 'dismissed';
@@ -91,6 +93,7 @@ export interface CompletionProposal {
 export type Mood = 'idle' | 'thinking' | 'celebrating' | 'alert' | 'sleeping' | 'chatty';
 
 export type NotificationKind =
+  | 'focus-ended'
   | 'tasks-extracted'
   | 'task-completed'
   | 'completion-proposal'
@@ -101,7 +104,7 @@ export type NotificationKind =
   | 'degraded'
   | 'info';
 
-export type ActionId = 'accept' | 'reject' | 'undo' | 'complete' | 'open' | 'dismiss';
+export type ActionId = 'accept' | 'reject' | 'undo' | 'complete' | 'open' | 'dismiss' | 'break' | 'again' | 'finish';
 
 export interface NotificationAction {
   id: ActionId;
@@ -124,7 +127,7 @@ export interface IslandNotification {
   createdAt: string;
   /** A newer notification with the same key replaces a queued one. */
   dedupeKey?: string;
-  ref?: { taskId?: string; proposalId?: string; noteId?: string };
+  ref?: { taskId?: string; proposalId?: string; noteId?: string; sessionId?: string };
 }
 
 export interface ActivityItem {
@@ -181,6 +184,7 @@ export interface IntegrationStatus {
 
 export interface AppState {
   version: 1;
+  focus: FocusState;
   welcome: { name: string; status: 'new' | 'skipped' | 'completed' };
   tasks: Task[];
   notes: Note[];

@@ -2,6 +2,7 @@ import { Engine, HeuristicAgent, MemoryStorage, runScenario, seedDemoState } fro
 import type { ActionId, NewTaskInput, Scenario, Settings, Snapshot, TaskPatch } from '@islet/core';
 import type { ClientEvent, ConfigPatch, ConfigStatus, IsletClient } from './client';
 import type { NoteInput, NotePreview, NoteSelection } from '@islet/core';
+import type { FocusAction } from '@islet/core';
 
 /** Runs the whole engine inside the page with sample data, so the experience can be tried without installing anything. */
 export class LocalClient implements IsletClient {
@@ -10,6 +11,7 @@ export class LocalClient implements IsletClient {
   private current: Snapshot | null = null;
   private readonly listeners = new Set<(event: ClientEvent) => void>();
   private readonly ticker: ReturnType<typeof setInterval>;
+  private readonly stopFocusClock: () => void;
 
   private constructor(private readonly engine: Engine) {
     engine.subscribe((event) => {
@@ -17,6 +19,7 @@ export class LocalClient implements IsletClient {
       for (const listener of this.listeners) listener(event);
     });
     this.ticker = setInterval(() => engine.tick(), 30_000);
+    this.stopFocusClock = engine.startFocusClock();
   }
 
   static async create(): Promise<LocalClient> {
@@ -37,6 +40,10 @@ export class LocalClient implements IsletClient {
 
   retrySave(): Promise<void> {
     return this.engine.retrySave();
+  }
+
+  async focus(action: FocusAction): Promise<void> {
+    this.engine.focus(action);
   }
 
   async finishWelcome(name: string, complete: boolean): Promise<void> {
@@ -120,6 +127,7 @@ export class LocalClient implements IsletClient {
 
   dispose(): void {
     clearInterval(this.ticker);
+    this.stopFocusClock();
     this.listeners.clear();
   }
 }

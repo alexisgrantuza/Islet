@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
+import { timedFocus } from '@islet/core';
 import type { IslandNotification, Mood, NotePreview, NotificationAction, Snapshot } from '@islet/core';
 import type { IsletClient } from './client';
 import { desktop } from './desktop';
@@ -111,7 +112,10 @@ export function useIslandController(client: IsletClient): IslandController {
 
   // Dragging a file onto the island. While it runs, the island belongs to it: messages wait, and so do their sounds.
   const drop = useFileDrop(client, {
-    settings: () => snapshotRef.current?.state.settings,
+    settings: () => {
+      const state = snapshotRef.current?.state;
+      return state && timedFocus(state.focus) ? { ...state.settings, focusMode: true } : state?.settings;
+    },
     reviewPending: Boolean(notePreview),
     onFinished: (preview) => {
       if (preview) {
@@ -131,11 +135,12 @@ export function useIslandController(client: IsletClient): IslandController {
     currentRef.current = next;
     remaining.current = next.ttlMs;
     setCurrent(next);
-    const settings = snapshotRef.current?.state.settings;
+    const state = snapshotRef.current?.state;
+    const settings = state?.settings;
     if (next.confetti && settings && !settings.professionalMode && !reducedMotion()) {
       setBurst({ id: ++burstId.current, big: next.ttlMs > 6000 });
     }
-    if (settings && !settings.focusMode && !dropActiveRef.current) {
+    if (state && settings && !settings.focusMode && !dropActiveRef.current && !timedFocus(state.focus)) {
       if (settings.sound) playChime(chimeFor(next), settings.soundVolume);
       // Someone who is not looking at the island gets a desktop banner for anything that needs them.
       if (settings.banners && next.priority >= 2 && (idleRef.current !== 'awake' || document.hidden)) showBanner(next.text);
@@ -155,8 +160,15 @@ export function useIslandController(client: IsletClient): IslandController {
     const off = client.subscribe((event) => {
       if (event.type === 'snapshot') {
         const snap = event.snapshot;
+        const previous = snapshotRef.current;
         snapshotRef.current = snap;
         setSnapshot(snap);
+        if (timedFocus(snap.state.focus) && (!previous || !timedFocus(previous.state.focus))) {
+          queue.current.clearRoutine();
+          if (currentRef.current && currentRef.current.priority < 3) dismiss();
+        } else if (currentRef.current?.kind === 'focus-ended' && isStale(currentRef.current, snap)) {
+          dismiss();
+        }
         if (snap.runtime.agentBusy) {
           window.clearTimeout(busyTimer.current);
           if (!busySince.current) busySince.current = Date.now();
@@ -180,7 +192,7 @@ export function useIslandController(client: IsletClient): IslandController {
       window.clearTimeout(pumpTimer.current);
       window.clearTimeout(busyTimer.current);
     };
-  }, [client, pump]);
+  }, [client, pump, dismiss]);
 
   useEffect(() => {
     if (!current || current.ttlMs === 0 || hover || busyLabel || dropActive) return;
@@ -247,7 +259,9 @@ export function useIslandController(client: IsletClient): IslandController {
   // Quiet for a while: doze off, then (if asked to) slide away. Anything happening or any hover wakes it.
   const idleMode = snapshot?.state.settings.idle ?? 'stay';
   const idleSeconds = snapshot?.state.settings.idleSeconds ?? 30;
-  const engaged = Boolean(current || busyLabel || panelOpen || hover || error || dropActive || snapshot?.runtime.saveFailed);
+  const session = snapshot?.state.focus.current;
+  const hasTimer = session?.status === 'running' || session?.status === 'paused';
+  const engaged = Boolean(hasTimer || current || busyLabel || panelOpen || hover || error || dropActive || snapshot?.runtime.saveFailed);
   useEffect(() => {
     if (engaged || idleMode === 'stay') {
       setIdle('awake');
@@ -296,24 +310,21 @@ export function useIslandController(client: IsletClient): IslandController {
 
   const settings = snapshot?.state.settings;
   const mode: IslandMode = dropActive ? 'drop' : panelOpen ? 'panel' : busyLabel || current ? 'notify' : 'collapsed';
-  const mood: Mood = dropActive
-    ? DROP_MOOD[drop.phase]
-    : settings?.focusMode
-      ? 'sleeping'
-      : busyLabel
-        ? 'thinking'
-        : current
-          ? current.mood
-          : idle !== 'awake'
-            ? 'sleeping'
-            : 'idle';
+  function pickMood(): Mood {
+    if (dropActive) return DROP_MOOD[drop.phase];
+    if (current?.kind === 'focus-ended') return current.mood;
+    if (session?.status === 'running') return session.kind === 'focus' ? 'thinking' : 'sleeping';
+    if (settings?.focusMode || session?.status === 'paused') return 'sleeping';
+    if (busyLabel) return 'thinking';
+    return current?.mood ?? (idle !== 'awake' ? 'sleeping' : 'idle');
+  }
 
   return {
     notePreview,
     setNotePreview,
     snapshot,
     mode,
-    mood,
+    mood: pickMood(),
     notification: current,
     busyLabel,
     panelOpen,

@@ -1,6 +1,7 @@
 import type { ActionId, ConfigPatch, ConfigStatus, EngineEvent, NewTaskInput, Scenario, Settings, Snapshot, TaskPatch } from '@islet/core';
 
 import type { NoteInput, NotePreview, NoteSelection } from '@islet/core';
+import type { FocusAction } from '@islet/core';
 
 export type { ConfigPatch, ConfigStatus };
 
@@ -12,6 +13,7 @@ export interface IsletClient {
   readonly canSimulate: boolean;
   snapshot(): Snapshot | null;
   retrySave(): Promise<void>;
+  focus(action: FocusAction): Promise<void>;
   finishWelcome(name: string, complete: boolean): Promise<void>;
   subscribe(listener: (event: ClientEvent) => void): () => void;
   addNote(input: NoteInput): Promise<void>;

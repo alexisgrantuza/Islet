@@ -1,0 +1,79 @@
+.tasks-tab .row-focus { width: 26px; height: 28px; }
+.tasks-tab .row-focus:hover, .task-focus-minutes svg { color: var(--accent); }
+.focus-timer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  font-variant-numeric: tabular-nums;
+}
+.focus-timer[data-status='idle'] { padding: 0; border: 0; }
+.focus-launch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  padding: 9px 12px;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+.focus-launch:hover { background: var(--surface-2); }
+.focus-launch > svg { margin-left: auto; color: var(--ink-2); }
+.focus-timer .focus-meter { margin: 0; }
+.focus-launch .focus-meter { flex-basis: 100%; order: 2; height: 3px; margin-top: 2px; }
+.focus-timer[data-kind='break'] .focus-meter i { background: var(--good); }
+.focus-heading { display: inline-flex; align-items: center; gap: 6px; font-weight: 650; }
+.focus-heading svg, .focus-clock { color: var(--accent); }
+.focus-timer[data-kind='break'] :is(.focus-heading svg, .focus-clock) { color: var(--good); }
+.focus-clock { font-size: 23px; line-height: 1.2; letter-spacing: -0.02em; }
+.focus-today, .focus-hint { font-size: 11.5px; color: var(--ink-2); }
+.focus-line { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.focus-line .link-btn { flex: none; color: var(--accent); }
+.focus-line .chip { margin-left: 6px; }
+.focus-task { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.focus-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.focus-setup, .focus-setup fieldset { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; min-width: 0; }
+.focus-setup fieldset { margin: 0; padding: 0; border: 0; color: var(--ink-2); font-size: 12px; }
+.focus-setup legend { padding: 0 0 5px; }
+.focus-setup .icon-btn { width: 26px; height: 26px; }
+.focus-presets { display: flex; gap: 3px; padding: 3px; border-radius: 12px; background: var(--surface-2); }
+.focus-preset {
+  flex: 1;
+  height: 28px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  font-weight: 600;
+  cursor: pointer;
+}
+.focus-preset:hover { color: var(--ink); }
+.focus-preset[aria-pressed='true'] { background: rgba(255, 154, 108, 0.14); color: var(--accent); }
+.focus-durations { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.focus-durations label { display: grid; gap: 4px; }
+.focus-setup input[type='number'] {
+  width: 80px;
+  min-width: 0;
+  height: 30px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 0 8px;
+  font: inherit;
+  color: var(--ink);
+  background: var(--surface-2);
+}
+.focus-durations input[type='number'] { width: 100%; }
+.focus-reminders { min-height: 24px; cursor: pointer; }
+.focus-reminders input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+@media (max-width: 380px) {
+  .focus-launch .focus-today { order: 1; flex-basis: 100%; }
+  .focus-actions .btn { padding-inline: 10px; }
+  .tasks-tab .done-row { flex-wrap: wrap; }
+  .tasks-tab .done-row .done-title { min-width: 64px; }
+}

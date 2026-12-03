@@ -11,6 +11,7 @@
   height: 0;
   pointer-events: none;
 }
+.islets[data-state='off'] { display: none; }
 /* Each islet is a point that is moved about. On the near side of the ring it is above the island, on the far side behind it. */
 .islet {
   --eye: var(--accent);
@@ -57,8 +58,8 @@
   /* They look where they are going, or at whoever they are talking to. */
   translate: calc(var(--look, 0) * 1.8px) 0;
   transition: translate 0.22s var(--ease);
-  animation: islet-blink 4.6s linear infinite;
 }
+.islet[data-on] .islet-eye { animation: islet-blink 4.6s linear infinite; }
 .islet[data-i='1'] .islet-eye { animation-duration: 5.4s; animation-delay: -1.9s; }
 .islet[data-i='2'] .islet-eye { animation-duration: 4.1s; animation-delay: -0.7s; }
 @keyframes islet-blink {
@@ -120,8 +121,8 @@
   height: 4.5px;
   border-radius: 50%;
   background: currentColor;
-  animation: islet-dot 0.9s ease-in-out infinite;
 }
+:where(.islet[data-say]) .b-dots i { animation: islet-dot 0.9s ease-in-out infinite; }
 .b-dots i:nth-child(2) { animation-delay: 0.14s; }
 .b-dots i:nth-child(3) { animation-delay: 0.28s; }
 @keyframes islet-dot {

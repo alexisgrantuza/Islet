@@ -1,4 +1,5 @@
 export * from './types';
+export * from './focus';
 export * from './time';
 export * from './gamification';
 export * from './events';

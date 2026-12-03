@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { BrowserWindow, Menu, Notification, Tray, app, dialog, globalShortcut, ipcMain, nativeImage, screen, session } from 'electron';
+import { BrowserWindow, Menu, Notification, Tray, app, dialog, globalShortcut, ipcMain, nativeImage, powerMonitor, screen, session } from 'electron';
 import { createService } from '@islet/server';
 import type { Service } from '@islet/server';
 import { shouldIgnore, sanitizeRects } from './hit-test';
@@ -195,6 +195,7 @@ async function start(): Promise<void> {
   screen.on('display-added', place);
   screen.on('display-removed', place);
   tray = createTray(service);
+  powerMonitor.on('suspend', () => service?.engine.pauseFocus());
   if (!globalShortcut.register(SHORTCUT, togglePanel)) console.error(`[islet] Could not register ${SHORTCUT}; it is probably taken by another app.`);
 
   app.on('will-quit', () => globalShortcut.unregisterAll());
@@ -206,6 +207,7 @@ async function start(): Promise<void> {
     quitting = true;
     const closing = service;
     void (async () => {
+      closing.engine.pauseFocus();
       await closing.engine.flush();
       if (closing.engine.snapshot().runtime.saveFailed) await closing.engine.retrySave();
       if (closing.engine.snapshot().runtime.saveFailed) {

@@ -29,7 +29,8 @@ export function Panel({ c, client, snapshot }: { c: IslandController; client: Is
     state.proposals.filter((p) => p.status === 'pending').length +
     state.tasks.filter((t) => t.status === 'open' && t.due && dueTone(t.due, now, state.settings.timezone) === 'overdue').length;
   const tabProps = { snapshot, client, report: c.report };
-  const bubble = c.busyLabel ?? c.notification?.text;
+  const timerInTasks = c.notification?.kind === 'focus-ended' && c.tab === 'tasks';
+  const bubble = c.busyLabel ?? (timerInTasks ? undefined : c.notification?.text);
 
   return (
     <div class="panel">
@@ -68,7 +69,7 @@ export function Panel({ c, client, snapshot }: { c: IslandController; client: Is
         <div class={`panel-bubble mood-${c.mood}`}>
           <span class="bubble-text">{bubble}</span>
           {!c.busyLabel && c.notification?.xp !== undefined && <span class="xp-chip small">+{c.notification.xp} XP</span>}
-          {!c.busyLabel && c.notification && c.notification.actions.length > 0 && (
+          {!c.busyLabel && c.notification && c.notification.kind !== 'focus-ended' && c.notification.actions.length > 0 && (
             <span class="bubble-actions">
               {c.notification.actions.map((a) => (
                 <button key={a.id} type="button" class={`btn btn-small ${a.intent === 'primary' ? 'btn-primary' : 'btn-ghost'}`} onClick={() => c.runAction(c.notification!, a)}>
@@ -121,7 +122,7 @@ export function Panel({ c, client, snapshot }: { c: IslandController; client: Is
 
       <div class="tab-body" hidden={showTour}>
         <section role="tabpanel" id="panel-tasks" aria-labelledby="tab-tasks" hidden={c.tab !== 'tasks'}>
-          <TasksTab {...tabProps} />
+          <TasksTab {...tabProps} visible={c.panelOpen && c.tab === 'tasks' && !showTour} />
         </section>
         <section role="tabpanel" id="panel-notes" aria-labelledby="tab-notes" hidden={c.tab !== 'notes'}>
           <NotesTab {...tabProps} preview={c.notePreview} setPreview={(preview) => {

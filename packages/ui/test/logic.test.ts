@@ -19,6 +19,15 @@ const note = (id: string, priority: IslandNotification['priority'], extra: Parti
 describe('NotificationQueue', () => {
   const never = () => false;
 
+  it('keeps urgent notices when a focus session clears routine messages', () => {
+    const q = new NotificationQueue();
+    q.push(note('routine', 2));
+    q.push(note('urgent', 3));
+    q.clearRoutine();
+    expect(q.next(never)?.id).toBe('urgent');
+    expect(q.size).toBe(0);
+  });
+
   it('serves higher priority first and keeps arrival order within a priority', () => {
     const q = new NotificationQueue();
     q.push(note('info-1', 0));

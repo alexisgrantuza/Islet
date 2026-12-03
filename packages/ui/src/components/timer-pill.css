@@ -1,0 +1,26 @@
+.timer-pill {
+  width: min(188px, calc(100vw - 32px));
+  height: 40px;
+  display: flex;
+  align-items: center;
+  padding-right: 7px;
+  --timer-color: var(--accent);
+}
+[data-timer='break'] .timer-pill { --timer-color: var(--good); }
+[data-timer='paused'] .timer-pill { --timer-color: var(--ink-2); }
+.timer-pill .timer-open { flex: 1; min-width: 0; gap: 7px; padding: 0 6px 0 45px; }
+.pill-countdown { font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+.timer-meta { flex: 1; display: grid; text-align: left; gap: 4px; font-size: 10px; font-weight: 600; color: var(--timer-color); }
+.timer-meta [data-unsaved] { color: var(--danger); }
+.timer-meta .pill-bar i { background: var(--timer-color); transition: none; }
+.timer-toggle {
+  flex: none; display: grid; place-items: center; border: none; border-radius: 50%;
+  width: 27px; height: 27px; background: var(--surface-3); color: var(--timer-color); cursor: pointer;
+}
+.timer-toggle:hover { background: #333338; }
+.timer-pause { width: 8px; height: 10px; border-inline: 3px solid currentColor; }
+.timer-play { margin-left: 2px; border: 5px solid transparent; border-right: 0; border-left: 8px solid currentColor; }
+.kind-focus-ended .notice-actions { gap: 6px; flex-wrap: wrap; }
+.kind-focus-ended .notice-actions .btn { font-size: 12px; padding-inline: 12px; }
+.kind-focus-ended .ttl { background: var(--accent); }
+.timer-pill .timer-open:focus-visible { outline-offset: -3px; border-radius: 18px; }

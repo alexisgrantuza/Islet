@@ -6,6 +6,7 @@ import type { TabProps } from './types';
 
 const KIND: Record<ActivityItem['kind'], { icon: typeof CheckIcon; tone: string }> = {
   task: { icon: CheckIcon, tone: 'good' },
+  'focus-ended': { icon: ClockIcon, tone: 'good' },
   note: { icon: NoteIcon, tone: 'info' },
   'tasks-extracted': { icon: NoteIcon, tone: 'info' },
   'task-completed': { icon: CheckIcon, tone: 'good' },

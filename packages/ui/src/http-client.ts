@@ -1,6 +1,7 @@
 import type { ActionId, EngineEvent, NewTaskInput, Scenario, Settings, Snapshot, TaskPatch } from '@islet/core';
 import type { ClientEvent, ConfigPatch, ConfigStatus, IsletClient } from './client';
 import type { NoteInput, NotePreview, NoteSelection } from '@islet/core';
+import type { FocusAction } from '@islet/core';
 
 interface StateResponse {
   snapshot: Snapshot;
@@ -35,6 +36,10 @@ export class HttpClient implements IsletClient {
 
   retrySave(): Promise<void> {
     return this.mutate('POST', '/api/save/retry');
+  }
+
+  focus(action: FocusAction): Promise<void> {
+    return this.mutate('POST', '/api/focus', action);
   }
 
   finishWelcome(name: string, complete: boolean): Promise<void> {

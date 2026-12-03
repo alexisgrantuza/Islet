@@ -4,9 +4,9 @@ Islet helps Windows developers capture commitments from notes, follow work throu
 
 **Public release** · [v0.1.0](https://islet-phi.vercel.app/)
 
-**Candidate** · v0.2.0-beta.1 for 10–20 Windows developers
+**Current build** · v0.3.0-alpha.1 for local Windows testing. The v0.2.0-beta.1 field trial is deferred.
 
-**Next decision** · Review beta evidence before promoting a new public download.
+**Next milestone** · Review the focus timer and performance results before starting the v0.3 dashboard. Collect the remaining beta evidence before changing the public download.
 
 [Changes by version](CHANGELOG.md) · [Windows beta guide and test record](docs/windows-beta.md)
 
@@ -44,14 +44,14 @@ Use a checked box for verified work and an open box for planned work. Mark start
 - [x] Name a companion, extract an offline sample, finish a task and earn one reward.
 - [x] Explain optional model connections, support skipping and replaying the tour, and preserve existing users’ data.
 
-### D · Beta evidence
+### D · Beta evidence · Remaining checks deferred
 
 - [x] Build the separate Windows beta ZIP and verify its contents, leaving the public ZIP untouched.
 - [x] Run automated checks, TypeScript, production builds, browser workflows and the Windows Electron smoke test.
 - [x] Measure local startup, idle CPU and combined process memory. See the [test record](docs/windows-beta.md).
-- [ ] **Testing** · Repeat on a clean Windows installation, including setup, restart, upgrade and removal.
-- [ ] **Testing** · Verify real GitHub, Calendar, one local model and one cloud model with consenting testers and disposable data.
-- [ ] **Testing** · Drag a file directly from Explorer. Check multiple monitors, display scaling and full-screen apps.
+- [ ] Repeat on a clean Windows installation, including setup, restart, upgrade and removal.
+- [ ] Verify real GitHub, Calendar, one local model and one cloud model with consenting testers and disposable data.
+- [ ] Drag a file directly from Explorer. Check multiple monitors, display scaling and full-screen apps.
 - [ ] Investigate idle resource usage on representative devices before broader promotion.
 - [ ] Collect voluntary feedback from 10–20 Windows developers and review the results after seven days.
 
@@ -59,9 +59,52 @@ Use a checked box for verified work and an open box for planned work. Mark start
 
 ## v0.3 · Daily productivity
 
-- [ ] Pomodoro and custom timers, task-linked focus sessions and optional break reminders.
-- [ ] Generate a daily summary with links to shipped work, editable standup text and clipboard copy.
-- [ ] Weekly insights and guided GitHub and Google OAuth connections.
+### A · Focus timer · Windows alpha
+
+- [x] **A1 · Timer** — Start, pause, resume and stop one timer. Choose 25/5, 50/10 or 1–180 minutes of focus and 1–60 minutes of rest. Restore paused after sleep or relaunch. Engine tests cover interrupted saves and duplicate actions.
+- [x] **A2 · Island** — Display time, progress and pause or resume in the compact pill. Keep the timer visible, show the companion working or resting, respect sound and motion settings, and hold routine messages during focus. Browser checks exercise the collapsed controls.
+- [x] **A3 · Tasks** — Start with or without an open task. Show completed minutes per task and a separate completion button. The service test verifies that reaching zero leaves the task open.
+- [x] **A4 · Rewards** — Count completed focus sessions on the local day they end. Show progress toward a configurable 120-minute default goal. Test XP boundaries, midnight, restarts and task streak independence.
+- [x] **A5 · Breaks** — Offer a break, another focus session or Finish. Water and stretch reminders are optional. The demo test covers a full break and another session.
+- [x] **A6 · Performance** — Stop hidden animation loops, defer panel setup until first open and update only the visible countdown. Record the Windows measurements below.
+
+#### Verification · 2026-12-03
+
+All 363 tests in 25 files, the four TypeScript checks and the production build passed. The focus, beta, idle and desktop end-to-end checks passed. The Windows test simulated a suspend event and relaunched Electron with a temporary profile. Physical sleep and installation on a clean device remain unverified.
+
+`npm run build:alpha` produced a separate ZIP containing `Islet Setup.exe` and `Read me.txt`. The standalone HTML demo completed a 25-minute session using a simulated clock and started a break from the island. The public ZIP remains unchanged.
+
+#### Windows performance sample · 2026-12-03
+
+Run `npm run e2e:performance` with the pointer away from the island. This run used a temporary Electron profile, default hardware rendering and a 1920 × 1080 display at 100%. Each state settled for ten seconds before 15 readings at two-second intervals. Working sets sum all Electron processes and can count shared pages twice. The timer started through the local service with the panel closed.
+
+| Metric | v0.2 sample | v0.3 alpha | Target |
+| --- | --- | --- | --- |
+| Launch to visible pill | 3.05 s | 3.65 s | Under 3 s |
+| Idle CPU | 6.4–10.8% | 1.79% mean, 0.13–4.01% range | Under 3% mean |
+| Active focus CPU | Unmeasured | 2.70% mean, 2.07–2.89% range | Under 5% mean |
+| Idle working sets | 394–442 MiB | 347.16 MiB mean, 343.6–349.6 MiB range | Under 350 MiB |
+| Active focus working sets | Unmeasured | 351.03 MiB mean, 349.77–354.1 MiB range | Under 350 MiB |
+
+- [ ] Profile startup and memory after opening the panel on additional Windows devices. This single launch exceeded the startup target, and active focus exceeded the memory target. Repeat with the installed app before wider distribution.
+
+### B · Productivity dashboard
+
+- [ ] Show daily and weekly focus time, sessions, completed tasks and XP from saved history.
+- [ ] Add a calendar heatmap, level progression and personal records. Cover empty days, local dates and older profiles.
+
+### C · Daily reports
+
+- [ ] Draft an editable standup from completed work, focus time and linked GitHub activity. Let the user review blockers and copy the report.
+- [ ] Offer an optional end-of-day reminder and a weekly summary.
+
+### D · Connections
+
+- [ ] Guide users through GitHub and Google OAuth, connection health, reconnect and disconnect. Improve local credential storage.
+
+### E · Interface polish
+
+- [ ] Refine the island, panel and onboarding together. Check keyboard navigation, reduced motion, professional mode and display scaling.
 
 ## v0.4 · Living island
 

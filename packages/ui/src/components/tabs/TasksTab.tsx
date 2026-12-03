@@ -4,11 +4,12 @@ import type { Task } from '@islet/core';
 import { dueTone, groupTasks, hostOf } from '../../format';
 import { useNow } from '../../motion';
 import { Mascot } from '../../mascot/Mascot';
-import { CheckIcon, LinkIcon, PlusIcon, SparkleIcon, UndoIcon, XIcon } from '../icons';
+import { CheckIcon, ClockIcon, LinkIcon, PlusIcon, SparkleIcon, UndoIcon, XIcon } from '../icons';
+import { FocusTimer } from './FocusTimer';
 import { EFFORT_LABEL, TaskEditor } from './TaskEditor';
 import type { TabProps } from './types';
 
-export function TasksTab({ snapshot, client, report }: TabProps) {
+export function TasksTab({ snapshot, client, report, visible }: TabProps & { visible: boolean }) {
   const { state, derived } = snapshot;
   const timezone = state.settings.timezone;
   const now = useNow();
@@ -18,6 +19,15 @@ export function TasksTab({ snapshot, client, report }: TabProps) {
   const [draft, setDraft] = useState('');
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<Task | null>(null);
+  const [focusSetup, setFocusSetup] = useState<{ taskId?: string } | null>(null);
+  const minutesByTask = useMemo(() => {
+    const minutes = new Map<string, number>();
+    for (const session of state.focus.history) {
+      if (!session.taskId || session.kind !== 'focus' || session.status !== 'completed') continue;
+      minutes.set(session.taskId, (minutes.get(session.taskId) ?? 0) + session.durationMs / 60_000);
+    }
+    return minutes;
+  }, [state.focus.history]);
   const list = useRef<HTMLDivElement>(null);
   const returnFocus = useRef<string | null>(null);
   const [leaving, setLeaving] = useState<ReadonlySet<string>>(() => new Set());
@@ -79,6 +89,8 @@ export function TasksTab({ snapshot, client, report }: TabProps) {
       now={now}
       timezone={timezone}
       leaving={leaving.has(task.id)}
+      focusMinutes={minutesByTask.get(task.id)}
+      onFocus={state.focus.current ? undefined : () => setFocusSetup({ taskId: task.id })}
       onEdit={() => setEditing(task)}
       onComplete={() => complete(task)}
       onDismiss={() => client.dismissTask(task.id).catch(report)}
@@ -101,6 +113,9 @@ export function TasksTab({ snapshot, client, report }: TabProps) {
           <PlusIcon size={16} />
         </button>
       </form>
+
+      <FocusTimer snapshot={snapshot} client={client} report={report} visible={visible}
+        setup={focusSetup} onSetup={setFocusSetup} onComplete={complete} leaving={leaving} />
 
       {suggestions.length > 0 && (
         <section aria-label="Suggestions">
@@ -166,7 +181,8 @@ export function TasksTab({ snapshot, client, report }: TabProps) {
             {groups.done.map((task) => (
               <li class="done-row" key={task.id}>
                 <CheckIcon size={14} class="done-check" />
-                <span class="done-title">{task.title}</span>
+                <span class="done-title" title={task.title}>{task.title}</span>
+                <TaskMinutes minutes={minutesByTask.get(task.id)} />
                 {task.completion && <span class="chip xp">+{task.completion.xp} XP</span>}
                 <button type="button" class="link-btn" onClick={() => client.reopenTask(task.id).catch(report)}>
                   <UndoIcon size={12} /> Undo
@@ -186,6 +202,7 @@ export function TasksTab({ snapshot, client, report }: TabProps) {
             {dismissed.map((task) => (
               <li class="done-row" key={task.id}>
                 <span class="done-title" title={task.title}>{task.title}</span>
+                <TaskMinutes minutes={minutesByTask.get(task.id)} />
                 <button type="button" class="link-btn" aria-label={`Restore “${task.title}”`}
                   onClick={() => client.restoreTask(task.id).catch(report)}>
                   <UndoIcon size={12} /> Restore
@@ -210,11 +227,18 @@ function Section({ title, tone, tasks, render }: { title: string; tone?: 'danger
   );
 }
 
+function TaskMinutes({ minutes }: { minutes?: number }) {
+  if (!minutes) return null;
+  return <span class="chip task-focus-minutes" title="Total completed focus time"><ClockIcon size={11} /> {minutes} min</span>;
+}
+
 function TaskRow({
   task,
   now,
   timezone,
   leaving,
+  focusMinutes,
+  onFocus,
   onEdit,
   onComplete,
   onDismiss,
@@ -223,6 +247,8 @@ function TaskRow({
   now: Date;
   timezone: string;
   leaving: boolean;
+  focusMinutes?: number;
+  onFocus?: () => void;
   onEdit: () => void;
   onComplete: () => void;
   onDismiss: () => void;
@@ -241,6 +267,7 @@ function TaskRow({
           <span class="chip effort" title={`Base reward ${XP_BY_EFFORT[task.effort]} XP, before streak bonus`}>
             {EFFORT_LABEL[task.effort]} · {XP_BY_EFFORT[task.effort]} XP
           </span>
+          <TaskMinutes minutes={focusMinutes} />
           {task.priority === 'high' && <span class="chip prio">High priority</span>}
           {owner && <span class="chip owner">{owner.replace('Owner: ', '')}</span>}
           {task.links.slice(0, 1).map((link) => (
@@ -251,6 +278,12 @@ function TaskRow({
         </div>
       </div>
       <div class="task-actions">
+        {onFocus && (
+          <button type="button" class="icon-btn ghost row-focus" aria-label={`Focus on “${task.title}”`} title="Focus on this task"
+            data-focus-task={task.id} onClick={onFocus} disabled={leaving}>
+            <ClockIcon size={15} />
+          </button>
+        )}
         <button type="button" class="icon-btn ghost row-edit" aria-label={`Edit “${task.title}”`} title="Edit task"
           data-edit-task={task.id} onClick={onEdit} disabled={leaving}>
           <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"

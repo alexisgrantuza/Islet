@@ -75,15 +75,15 @@
   transform-origin: 50% 50%;
 }
 
-/* ---- idle: breathing, blinking, a glance now and then ---- */
+/* SVG descendants can keep animating even inside a hidden group. Start only the current face and effects. */
 .m-body { animation: breathe 3.8s ease-in-out infinite; }
-.m-eye { animation: blink 5.4s infinite; }
+:where(.mascot:is([data-mood='idle'], [data-mood='thinking'], [data-mood='chatty'])) .m-eye { animation: blink 5.4s infinite; }
 .mascot[data-mood='idle'] .eyes-open { animation: glance 9s ease-in-out infinite; }
 
 /* ---- thinking: eyes up and to the side, gentle sway, bouncing dots ---- */
 .mascot[data-mood='thinking'] .m-body { animation: sway 1.8s ease-in-out infinite; }
 .mascot[data-mood='thinking'] .eyes-open { transform: translate(3px, -4px); }
-.t-dot { animation: dot 1.1s ease-in-out infinite; }
+:where(.mascot[data-mood='thinking']) .t-dot { animation: dot 1.1s ease-in-out infinite; }
 .t-dot-2 { animation-delay: 0.16s; }
 .t-dot-3 { animation-delay: 0.32s; }
 
@@ -92,7 +92,7 @@
 .mascot[data-mood='celebrating'] .m-shadow { animation: shadow-jump 0.82s cubic-bezier(0.3, 0.7, 0.4, 1) 3; }
 .mascot[data-mood='celebrating'] .m-arm-l { transform: rotate(142deg); animation: wave-l 0.41s ease-in-out infinite alternate; }
 .mascot[data-mood='celebrating'] .m-arm-r { transform: rotate(-142deg); animation: wave-r 0.41s ease-in-out infinite alternate; }
-.sp { animation: sparkle 1.3s ease-in-out infinite; }
+:where(.mascot[data-mood='celebrating']:not([data-calm])) .sp { animation: sparkle 1.3s ease-in-out infinite; }
 .sp-2 { animation-delay: 0.2s; }
 .sp-3 { animation-delay: 0.45s; }
 .sp-4 { animation-delay: 0.65s; }
@@ -105,14 +105,13 @@
 /* ---- alert: a quick shake every couple of seconds, wide eyes, pulsing badge ---- */
 .mascot[data-mood='alert'] .m-body { animation: shake 1.6s ease-in-out infinite; }
 .mascot[data-mood='alert'] .m-pupil { animation: dart 1.6s ease-in-out infinite; }
-.a-badge { animation: badge 0.9s cubic-bezier(0.3, 1.6, 0.5, 1) infinite alternate; }
+:where(.mascot[data-mood='alert']) .a-badge { animation: badge 0.9s cubic-bezier(0.3, 1.6, 0.5, 1) infinite alternate; }
 .a-sweat { animation: sweat 1.8s ease-in infinite; }
 .mascot[data-calm='true'][data-mood='alert'] .m-body { animation: breathe 2.4s ease-in-out infinite; }
 
 /* ---- sleeping: slow breathing, dimmed, floating z's ---- */
 .mascot[data-mood='sleeping'] .m-body { animation: sleep-breathe 5.2s ease-in-out infinite; opacity: 0.8; }
-.mascot[data-mood='sleeping'] .m-eye { animation: none; }
-.zz { animation: float-z 3.2s ease-in-out infinite; opacity: 0; }
+:where(.mascot[data-mood='sleeping']) .zz { animation: float-z 3.2s ease-in-out infinite; opacity: 0; }
 .zz-2 { animation-delay: 1s; }
 .zz-3 { animation-delay: 2s; }
 
@@ -123,6 +122,18 @@
 /* ---- legend stage ---- */
 .tw { animation: twinkle 2.2s ease-in-out infinite; }
 .tw-2 { animation-delay: 1.1s; }
+
+/* In the small pill each breath moves less than one pixel. Keep the gesture without redrawing at display speed. */
+.cluster[data-slot='pill'] .mascot:is([data-mood='idle'], [data-mood='sleeping'], [data-mood='thinking']) :is(.m-body, .m-cape, .tw) {
+  animation-timing-function: steps(12);
+}
+.cluster[data-slot='pill'] .mascot :is(.m-eye, .eyes-open) { animation-timing-function: steps(4); }
+.cluster[data-slot='pill'] .mascot .t-dot { animation-timing-function: steps(5); }
+.cluster[data-slot='pill'] .mascot .zz { animation-timing-function: steps(7); }
+
+/* Neither the empty task list inside a closed panel nor the tucked mascot needs frames. */
+.view[inert] .mascot *,
+.cluster[data-idle='away'] .mascot * { animation: none !important; }
 
 @keyframes breathe { 0%, 100% { transform: scale(1, 1); } 50% { transform: scale(1.025, 0.972); } }
 @keyframes sleep-breathe { 0%, 100% { transform: scale(1, 1) rotate(2deg); } 50% { transform: scale(1.03, 0.96) rotate(2deg); } }

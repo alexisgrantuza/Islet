@@ -195,6 +195,7 @@ export async function createService(options: ServiceOptions = {}): Promise<Servi
   });
 
   const ticker = setInterval(() => engine.tick(), 30_000);
+  const stopFocusClock = engine.startFocusClock();
   ticker.unref();
   if (options.autoPoll !== false) poller.start();
 
@@ -208,6 +209,8 @@ export async function createService(options: ServiceOptions = {}): Promise<Servi
     pollNow: () => poller.pollNow(),
     async stop() {
       clearInterval(ticker);
+      stopFocusClock();
+      engine.pauseFocus();
       poller.stop();
       await running.close();
       await engine.flush();

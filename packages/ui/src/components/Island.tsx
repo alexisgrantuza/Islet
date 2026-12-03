@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import type { IslandNotification } from '@islet/core';
+import { formatFocusTime, timedFocus } from '@islet/core';
+import type { FocusSession, IslandNotification } from '@islet/core';
+import { useFocusRemaining } from '../useFocusRemaining';
+import './timer-pill.css';
 import type { IsletClient } from '../client';
 import type { IslandController } from '../controller';
 import { useChoreography } from '../choreography';
@@ -39,6 +42,9 @@ export function Island({ c, client }: { c: IslandController; client: IsletClient
   const [viewportHeight, setViewportHeight] = useState(window.innerHeight);
   const [viewportWidth, setViewportWidth] = useState(window.innerWidth);
   const lastContent = useRef<Content | null>(null);
+  // Defer the tab trees, connections and form state until the first open. Keep drafts on later closes.
+  const panelRequested = useRef(false);
+  if (c.panelOpen) panelRequested.current = true;
 
   useEffect(() => {
     const el = measure.current;
@@ -77,7 +83,9 @@ export function Island({ c, client }: { c: IslandController; client: IsletClient
   // While a note is being read the islets come out to play, unless the person would rather they did not: switched off,
   // professional or focus mode, simple motion, or a system that asks for less movement.
   const settings = snapshot?.state.settings;
-  const playful = Boolean(settings?.islets) && !calm && !settings?.focusMode && settings?.motion !== 'simple' && !reducedMotion();
+  const session = snapshot?.state.focus.current;
+  const timer = session?.status === 'running' || session?.status === 'paused' ? session : null;
+  const playful = Boolean(settings?.islets) && !calm && !settings?.focusMode && !(snapshot && timedFocus(snapshot.state.focus)) && settings?.motion !== 'simple' && !reducedMotion();
   useIslets(root, {
     playful,
     working: phase === 'reading' || (Boolean(c.busyLabel) && (shown === 'notify' || shown === 'panel')),
@@ -90,6 +98,7 @@ export function Island({ c, client }: { c: IslandController; client: IsletClient
       class="cluster"
       ref={root}
       data-mode={shown}
+      data-timer={timer?.status === 'paused' ? 'paused' : timer?.kind}
       data-slot={slot}
       data-fx={fx ?? undefined}
       data-idle={idle !== 'awake' ? idle : undefined}
@@ -106,7 +115,9 @@ export function Island({ c, client }: { c: IslandController; client: IsletClient
     <Islets />
     <div class="island" onPointerEnter={() => c.setHover(true)} onPointerLeave={() => c.setHover(false)}>
 
-      <Pill c={c} inert={shown !== 'collapsed'} />
+      {timer
+        ? <TimerPill c={c} client={client} session={timer} inert={shown !== 'collapsed'} />
+        : <Pill c={c} inert={shown !== 'collapsed'} />}
 
       <div class="view view-notify" inert={shown !== 'notify'} aria-hidden={shown !== 'notify'}>
         <div class="notify-measure" ref={measure}>
@@ -120,7 +131,7 @@ export function Island({ c, client }: { c: IslandController; client: IsletClient
       </div>
 
       <div class="view view-panel" inert={shown !== 'panel'} aria-hidden={shown !== 'panel'}>
-        {snapshot && <Panel c={c} client={client} snapshot={snapshot} />}
+        {panelRequested.current && snapshot && <Panel c={c} client={client} snapshot={snapshot} />}
       </div>
 
       <div class="sr-only" role="status" aria-live={c.notification && c.notification.priority >= 2 ? 'assertive' : 'polite'}>
@@ -141,6 +152,44 @@ export function Island({ c, client }: { c: IslandController; client: IsletClient
       </div>
     </div>
     <ImpactLayer />
+    </div>
+  );
+}
+
+function TimerPill({ c, session, inert, client }: {
+  c: IslandController; session: FocusSession; inert: boolean; client: IsletClient;
+}) {
+  const remaining = useFocusRemaining(session, !inert);
+  const [pending, setPending] = useState(false);
+  const running = session.status === 'running';
+  const label = session.kind === 'break' ? 'Break' : 'Focus';
+  const unsaved = c.snapshot?.runtime.saveFailed;
+  const title = session.taskTitle ? `${label} · ${session.taskTitle}` : label;
+  const toggle = async () => {
+    if (pending) return;
+    setPending(true);
+    try {
+      await client.focus({ type: running ? 'pause' : 'resume', id: session.id });
+    } catch (error) {
+      c.report(error);
+      c.openPanel('tasks');
+    } finally {
+      setPending(false);
+    }
+  };
+  return (
+    <div class="view view-collapsed timer-pill" inert={inert}>
+      <button type="button" class="pill timer-open" onClick={() => c.openPanel('tasks')}
+        title={title} aria-label={`Open ${title}. ${formatFocusTime(remaining)} remaining${unsaved ? '. Unsaved changes' : ''}`}>
+        <span class="pill-countdown">{formatFocusTime(remaining)}</span>
+        <span class="timer-meta">
+          <span data-unsaved={unsaved || undefined}>{unsaved ? 'Unsaved' : running ? label : 'Paused'}</span>
+          <span class="pill-bar"><i style={{ width: `${100 * (1 - remaining / session.durationMs)}%` }} /></span>
+        </span>
+      </button>
+      <button type="button" class="timer-toggle" disabled={pending} aria-label={running ? 'Pause timer' : 'Resume timer'} onClick={toggle}>
+        <span class={running ? 'timer-pause' : 'timer-play'} aria-hidden="true" />
+      </button>
     </div>
   );
 }

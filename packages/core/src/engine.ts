@@ -1,4 +1,6 @@
 import { completionEvidence } from './agent/completion';
+import { focusRemainingMs, focusToday, sessionXp, timedFocus } from './focus';
+import type { FocusAction, FocusSession } from './focus';
 import { quickTaskFromText } from './agent/heuristic';
 import { MAX_NOTE_CHARS } from './agent/types';
 import type { Agent, ExtractedTask, ExtractionResult, MatchResult } from './agent/types';
@@ -572,6 +574,10 @@ export class Engine {
     const n = this.recent.get(notificationId);
     if (!n) return;
     const { taskId, proposalId } = n.ref ?? {};
+    if (n.ref?.sessionId && (action === 'break' || action === 'again' || action === 'finish')) {
+      if (this.state.focus.current?.id === n.ref.sessionId) this.focus({ type: action, id: n.ref.sessionId });
+      return;
+    }
     if (action === 'accept' && proposalId) this.resolveProposal(proposalId, true);
     else if (action === 'reject' && proposalId) this.resolveProposal(proposalId, false);
     else if (action === 'undo' && taskId) this.reopenTask(taskId);
@@ -620,7 +626,7 @@ export class Engine {
     if (!Number.isInteger(next.idleSeconds) || next.idleSeconds < 5 || next.idleSeconds > 3600) {
       throw new EngineError('invalid', 'The idle delay must be between 5 and 3600 seconds.');
     }
-    const wasFocused = this.state.settings.focusMode;
+    const wasFocused = this.quiet();
     this.state.settings = {
       timezone: next.timezone,
       professionalMode: Boolean(next.professionalMode),
@@ -636,15 +642,176 @@ export class Engine {
       autoCompleteAt: next.autoCompleteAt,
       askAt: next.askAt,
     };
-    if (!wasFocused && next.focusMode) {
-      this.runtime.heldCount = 0;
-      this.heldCompleted = 0;
-    } else if (wasFocused && !next.focusMode && (this.runtime.heldCount > 0 || this.heldCompleted > 0)) {
-      this.notify(copy.digest(this.voice(), { completed: this.heldCompleted, held: this.runtime.heldCount }));
-      this.runtime.heldCount = 0;
-      this.heldCompleted = 0;
-    }
+    this.updateQuietMode(wasFocused);
     this.commit();
+  }
+
+  // The service and the demo each own one engine. Only the next deadline needs a timer.
+  private clockActive = false;
+  private deadlineTimer?: ReturnType<typeof setTimeout>;
+
+  startFocusClock(): () => void {
+    this.clockActive = true;
+    this.armDeadline();
+    return () => {
+      this.clockActive = false;
+      clearTimeout(this.deadlineTimer);
+    };
+  }
+
+  private armDeadline(): void {
+    clearTimeout(this.deadlineTimer);
+    const current = this.state.focus.current;
+    if (!this.clockActive || current?.status !== 'running') return;
+    const delay = focusRemainingMs(current, this.now().getTime());
+    this.deadlineTimer = setTimeout(() => {
+      if (!this.finishDueSession(this.now().getTime())) this.armDeadline();
+    }, delay);
+  }
+
+  /** Used on suspend and before shutdown. Resuming always requires an explicit action. */
+  pauseFocus(): void {
+    const current = this.state.focus.current;
+    if (current?.status === 'running') this.focus({ type: 'pause', id: current.id });
+  }
+
+  focus(action: FocusAction): void {
+    const now = this.now().getTime();
+    const focus = this.state.focus;
+    const due = this.finishDueSession(now);
+    const wasQuiet = this.quiet();
+    const current = focus.current;
+    if (action.type === 'start' || action.type === 'preferences') {
+      const p = action.preferences;
+      const valid = (value: number, max: number) => Number.isInteger(value) && value >= 1 && value <= max;
+      if (!p || !valid(p.focusMinutes, 180) || !valid(p.breakMinutes, 60) ||
+          !valid(p.goalMinutes, 1440) || typeof p.reminders !== 'boolean') {
+        throw new EngineError('invalid', 'Choose 1–180 focus minutes, 1–60 break minutes and a daily goal of 1–1440 minutes.');
+      }
+      if (action.type === 'start') {
+        if (current) throw new EngineError('invalid', 'Finish the current timer first.');
+        const task = action.taskId === undefined ? undefined : this.requireOpen(action.taskId);
+        focus.current = this.newSession(now, 'focus', p.focusMinutes, p.breakMinutes, task);
+      }
+      focus.preferences = { ...p };
+    } else {
+      if (!current || current.id !== action.id) throw new EngineError('invalid', 'This timer has already changed.');
+      // A user click at the deadline must never cancel or undo the earned reward.
+      if (due && (action.type === 'pause' || action.type === 'stop')) return;
+      this.changeSession(current, action.type, now);
+    }
+    this.armDeadline();
+    this.updateQuietMode(wasQuiet);
+    this.commit();
+  }
+
+  private newSession(now: number, kind: FocusSession['kind'], minutes: number, breakMinutes: number, task?: Task): FocusSession {
+    return {
+      id: this.id('focus'), kind, status: 'running', durationMs: minutes * 60_000, breakMinutes,
+      startedAt: now, runningSince: now, elapsedMs: 0, xp: 0, goalXp: 0,
+      ...(task ? { taskId: task.id, taskTitle: task.title } : {}),
+    };
+  }
+
+  private changeSession(session: FocusSession, action: FocusAction['type'], now: number): void {
+    const focus = this.state.focus;
+    if (action === 'pause' && session.status === 'running') {
+      session.elapsedMs = session.durationMs - focusRemainingMs(session, now);
+      delete session.runningSince;
+      session.status = 'paused';
+      return;
+    }
+    if (action === 'resume' && session.status === 'paused') {
+      session.runningSince = now;
+      session.status = 'running';
+      return;
+    }
+    if (action === 'stop' && session.status !== 'completed') {
+      session.elapsedMs = session.durationMs - focusRemainingMs(session, now);
+      delete session.runningSince;
+      session.endedAt = now;
+      session.status = 'cancelled';
+      focus.history.push(session);
+      focus.current = null;
+      return;
+    }
+    if (session.status === 'completed') {
+      if (action === 'finish') {
+        focus.current = null;
+        return;
+      }
+      const task = this.openTasks().find(t => t.id === session.taskId);
+      if (action === 'break' && session.kind === 'focus') {
+        focus.current = this.newSession(now, 'break', session.breakMinutes, session.breakMinutes, task);
+        return;
+      }
+      if (action === 'again') {
+        const minutes = session.kind === 'focus' ? session.durationMs / 60_000 : focus.preferences.focusMinutes;
+        focus.current = this.newSession(now, 'focus', minutes, session.breakMinutes, task);
+        return;
+      }
+    }
+    throw new EngineError('invalid', 'This timer action is no longer available.');
+  }
+
+  private finishDueSession(now: number): boolean {
+    const { focus, settings, progress } = this.state;
+    const session = focus.current;
+    if (session?.status !== 'running' || focusRemainingMs(session, now) > 0) return false;
+    const wasQuiet = this.quiet();
+    const endedAt = session.runningSince! + session.durationMs - session.elapsedMs;
+    const day = dayKey(new Date(endedAt), settings.timezone);
+    const minutes = session.durationMs / 60_000;
+    const work = session.kind === 'focus';
+    session.status = 'completed';
+    session.endedAt = endedAt;
+    session.day = day;
+    session.elapsedMs = session.durationMs;
+    delete session.runningSince;
+    if (work) {
+      session.xp = sessionXp(minutes);
+      const total = focusToday(focus, day).minutes + minutes;
+      if (total >= focus.preferences.goalMinutes && !focus.history.some(s => s.day === day && s.goalXp > 0)) {
+        session.goalXp = 15;
+      }
+      progress.xp += session.xp + session.goalXp;
+    }
+    focus.history.push(session);
+    this.armDeadline();
+    const xp = session.xp + session.goalXp;
+    const summary = work
+      ? `${minutes} min focused.${session.goalXp ? ' Daily goal reached!' : ''}`
+      : 'Break complete. Ready to focus?';
+    const text = work && focus.preferences.reminders ? `${summary} Stretch and grab some water.` : summary;
+    const detail = [session.taskTitle, xp ? `+${xp} XP` : ''].filter(Boolean).join(' · ');
+    this.notify({
+      kind: 'focus-ended', text, mood: work ? 'celebrating' : 'chatty', priority: 2,
+      ttlMs: 12000, confetti: work, ...(xp ? { xp } : {}), ref: { sessionId: session.id },
+      actions: [
+        ...(work ? [{ id: 'break', label: 'Take a break', intent: 'primary' } as const] : []),
+        { id: 'again', label: 'Focus again', intent: work ? 'secondary' : 'primary' },
+        { id: 'finish', label: 'Finish', intent: 'secondary' },
+      ],
+    }, { activity: { kind: 'focus-ended', text: work ? summary : `${minutes} min break completed.`, detail } });
+    this.updateQuietMode(wasQuiet);
+    this.commit();
+    return true;
+  }
+
+  private quiet(): boolean {
+    return this.state.settings.focusMode || timedFocus(this.state.focus);
+  }
+
+  private updateQuietMode(wasQuiet: boolean): void {
+    if (!wasQuiet && this.quiet()) {
+      this.runtime.heldCount = 0;
+      this.heldCompleted = 0;
+    } else if (wasQuiet && !this.quiet() && (this.runtime.heldCount > 0 || this.heldCompleted > 0)) {
+      const digest = copy.digest(this.voice(), { completed: this.heldCompleted, held: this.runtime.heldCount });
+      this.runtime.heldCount = 0;
+      this.heldCompleted = 0;
+      this.notify(digest);
+    }
   }
 
   // ---- time-based behaviour ----------------------------------------------
@@ -654,6 +821,15 @@ export class Engine {
     if (this.runtime.saveFailed) void this.retrySave();
     const now = this.now();
     const nowMs = now.getTime();
+    let checkpoint = false;
+    if (!this.finishDueSession(nowMs)) {
+      const session = this.state.focus.current;
+      if (session?.status === 'running' && nowMs > session.runningSince!) {
+        session.elapsedMs = session.durationMs - focusRemainingMs(session, nowMs);
+        session.runningSince = nowMs;
+        checkpoint = true;
+      }
+    }
     const { timezone, streakReminderHour } = this.state.settings;
     let changed = false;
 
@@ -697,8 +873,11 @@ export class Engine {
     }
     if (this.prune()) changed = true;
     if (changed) this.commit();
-    // Streaks and "today" are derived from the date, so clients need a fresh snapshot when it rolls over.
-    else if (today !== this.emittedDay) this.emit();
+    else {
+      // The clients already know the deadline. Only publish a new snapshot on day rollover.
+      if (checkpoint) this.enqueueSave();
+      if (today !== this.emittedDay) this.emit();
+    }
   }
 
   // ---- internals ----------------------------------------------------------
@@ -751,7 +930,7 @@ export class Engine {
       ...(options.eventId ? { eventId: options.eventId } : {}),
       streakBefore,
     };
-    if (this.state.settings.focusMode) this.heldCompleted++;
+    if (this.quiet()) this.heldCompleted++;
     this.log('task', `Completed “${task.title}” (+${award.xp} XP)`, activityDetail);
     this.prune();
     return { task, xp: award.xp, levelBefore, levelAfter: levelForXp(progress.xp) };
@@ -782,7 +961,7 @@ export class Engine {
     if (extra.activity) this.log(extra.activity.kind, extra.activity.text, extra.activity.detail);
     else if (n.kind !== 'task-completed') this.log(n.kind, n.text);
 
-    if (this.state.settings.focusMode && n.priority < 3) {
+    if (this.quiet() && n.priority < 3 && n.kind !== 'focus-ended') {
       this.runtime.heldCount++;
       return undefined;
     }

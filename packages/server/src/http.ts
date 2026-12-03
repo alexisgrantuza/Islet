@@ -124,7 +124,7 @@ const nullableText = (v: unknown, field: string, max: number): string | null | u
 
 const EFFORTS = ['S', 'M', 'L'] as const satisfies readonly Effort[];
 const PRIORITIES = ['low', 'normal', 'high'] as const satisfies readonly Priority[];
-const ACTIONS = ['accept', 'reject', 'undo', 'complete', 'open', 'dismiss'] as const satisfies readonly ActionId[];
+const ACTIONS = ['accept', 'reject', 'undo', 'complete', 'open', 'dismiss', 'break', 'again', 'finish'] as const satisfies readonly ActionId[];
 
 function define<T extends object>(entries: { [K in keyof T]: T[K] | undefined }): T {
   return Object.fromEntries(Object.entries(entries).filter(([, v]) => v !== undefined)) as T;
@@ -169,6 +169,32 @@ export function startHttpServer(options: HttpOptions & { port: number; host: str
 
     if (path === '/api/state' && method === 'GET') return send(res, 200, { snapshot: engine.snapshot(), dev });
     if (path === '/api/events' && method === 'GET') return stream(req, res);
+
+    if (path === '/api/focus' && method === 'POST') {
+      const body = await readJson(req);
+      const type = oneOf(body.type, 'type', ['start', 'preferences', 'pause', 'resume', 'stop', 'break', 'again', 'finish'] as const);
+      if (!type) throw new HttpError(400, 'Choose a timer action.');
+      if (type === 'start' || type === 'preferences') {
+        const p = body.preferences;
+        if (!p || typeof p !== 'object' || Array.isArray(p)) throw new HttpError(400, 'Choose timer preferences.');
+        const values = p as Record<string, unknown>;
+        const focusMinutes = num(values.focusMinutes, 'focusMinutes');
+        const breakMinutes = num(values.breakMinutes, 'breakMinutes');
+        const goalMinutes = num(values.goalMinutes, 'goalMinutes');
+        const reminders = flag(values.reminders, 'reminders');
+        if (focusMinutes === undefined || breakMinutes === undefined || goalMinutes === undefined || reminders === undefined) {
+          throw new HttpError(400, 'Choose focus, break, daily goal and reminder settings.');
+        }
+        const preferences = { focusMinutes, breakMinutes, goalMinutes, reminders };
+        if (type === 'start') engine.focus({ type, preferences, taskId: text(body.taskId, 'taskId', 100) });
+        else engine.focus({ type, preferences });
+      } else {
+        const id = text(body.id, 'id', 100);
+        if (!id) throw new HttpError(400, 'Select the current timer.');
+        engine.focus({ type, id });
+      }
+      return done();
+    }
 
     if (path === '/api/save/retry' && method === 'POST') {
       await engine.retrySave();

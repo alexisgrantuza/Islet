@@ -129,13 +129,16 @@ button { padding: 0; font: inherit; color: inherit; }
 .cluster[data-mode='drop'] .view-drop,
 .cluster[data-mode='panel'] .view-panel {
   opacity: 1;
-  filter: blur(0);
+  filter: none;
   scale: 1;
   pointer-events: auto;
   transition: opacity 0.3s ease 0.12s, filter 0.34s ease 0.1s, scale 0.5s var(--spring) 0.08s;
 }
 .view-notify { width: min(352px, calc(100vw - 32px)); }
 .view-panel { width: min(444px, calc(100vw - 32px)); height: 100%; }
+/* Views stay mounted for layout and transitions. Don't keep their perpetual animations running under opacity: 0. */
+.view[inert] :is(.pill-streak, .streak-chip, .busy-dots i),
+.cluster[data-idle] .pill-streak { animation: none; }
 
 /* ---------- the mascot ---------- */
 .mascot-slot {
@@ -160,7 +163,6 @@ button { padding: 0; font: inherit; color: inherit; }
   scale: var(--ms);
   transform-origin: 50% 50%;
   transition: translate 0.66s var(--spring-bouncy), scale 0.6s var(--spring-bouncy), filter 0.4s ease;
-  filter: drop-shadow(0 0 0 transparent);
 }
 .mascot-fx { position: relative; }
 /* The drawing's body and feet sit about 9px below the middle of its box; shifting it up puts what you see on the slot's centre. */
@@ -210,8 +212,8 @@ button { padding: 0; font: inherit; color: inherit; }
   top: -40px;
   width: 600px;
   height: 130px;
-  filter: url(#islet-goo);
 }
+.cluster[data-fx] .goo-field { filter: url(#islet-goo); }
 .goo-pill {
   position: absolute;
   left: 206px;
@@ -241,6 +243,7 @@ button { padding: 0; font: inherit; color: inherit; }
 
 /* ---------- entrance effects ---------- */
 .fx-layer { position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 4; pointer-events: none; }
+.cluster:not([data-fx]) .fx-layer { display: none; }
 .fx-slash { position: absolute; left: -100px; top: -12px; overflow: visible; }
 .fx-slash path {
   fill: none;
@@ -766,9 +769,9 @@ input[type='range']::-webkit-slider-thumb { appearance: none; width: 16px; heigh
   stroke-width: 1.5;
   stroke-dasharray: 5 7;
   stroke-linecap: round;
-  animation: march 1.4s linear infinite;
   transition: stroke 0.2s ease, fill 0.2s ease;
 }
+.cluster[data-mode='drop'] .drop-card[data-phase='over'] .drop-ring rect { animation: march 1.4s linear infinite; }
 .cluster[data-near] .drop-ring rect { stroke: var(--accent); fill: rgba(255, 154, 108, 0.07); }
 .cluster[data-refuse] .drop-ring rect { stroke: rgba(255, 107, 97, 0.55); fill: rgba(255, 107, 97, 0.05); }
 .drop-card:not([data-phase='over']) .drop-ring { opacity: 0; }

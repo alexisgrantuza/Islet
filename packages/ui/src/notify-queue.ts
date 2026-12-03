@@ -27,8 +27,8 @@ export class NotificationQueue {
     return this.items.length;
   }
 
-  clear(): void {
-    this.items = [];
+  clearRoutine(): void {
+    this.items = this.items.filter((item) => item.priority === 3);
   }
 }
 
@@ -37,6 +37,8 @@ export function isStale(n: IslandNotification, snapshot: Snapshot | null): boole
   if (!snapshot) return false;
   const { taskId, proposalId } = n.ref ?? {};
   switch (n.kind) {
+    case 'focus-ended':
+      return snapshot.state.focus.current?.id !== n.ref?.sessionId || snapshot.state.focus.current?.status !== 'completed';
     case 'completion-proposal':
       return !snapshot.state.proposals.some((p) => p.id === proposalId && p.status === 'pending');
     case 'deadline':
