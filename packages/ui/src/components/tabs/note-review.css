@@ -1,0 +1,16 @@
+.note-review { gap: 8px; }
+.note-review .review-line { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.note-review .section-title { margin: 0; color: var(--accent); }
+.review-name { display: block; margin: 4px 0; font-size: 15px; overflow-wrap: anywhere; }
+.review-hint, .review-warning { margin: 4px 0 0; color: var(--ink-2); font-size: 12px; }
+.review-warning { margin-left: 27px; color: var(--warn); }
+.review-task { padding: 9px 10px; background: var(--surface-2); border-radius: 16px; }
+.review-task[data-included='false'] :is(details, input[type='text']) { opacity: 0.55; }
+.review-task input[type='checkbox'] { flex: none; width: 17px; height: 17px; margin: 0 2px 0 0; accent-color: var(--accent); cursor: pointer; }
+.review-task .review-line input[type='text'] { min-width: 0; font-weight: 600; }
+.review-task summary { padding: 7px 0 1px 27px; cursor: pointer; font-size: 12px; overflow-wrap: anywhere; }
+.review-task summary span { margin-left: 6px; color: var(--ink-2); }
+.review-task .task-fields, .review-links { margin-top: 10px; }
+.review-links { display: grid; gap: 4px; color: var(--ink-2); font-size: 12px; }
+.review-links textarea { min-height: 54px; }
+.note-review footer { position: sticky; bottom: -18px; background: var(--bg); padding: 10px 0 14px; border-top: 1px solid var(--line); }

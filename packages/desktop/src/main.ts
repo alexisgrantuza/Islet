@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { BrowserWindow, Menu, Notification, Tray, app, globalShortcut, ipcMain, nativeImage, screen, session } from 'electron';
+import { BrowserWindow, Menu, Notification, Tray, app, dialog, globalShortcut, ipcMain, nativeImage, screen, session } from 'electron';
 import { createService } from '@islet/server';
 import type { Service } from '@islet/server';
 import { shouldIgnore, sanitizeRects } from './hit-test';
@@ -198,13 +198,36 @@ async function start(): Promise<void> {
   if (!globalShortcut.register(SHORTCUT, togglePanel)) console.error(`[islet] Could not register ${SHORTCUT}; it is probably taken by another app.`);
 
   app.on('will-quit', () => globalShortcut.unregisterAll());
+  let quitting = false;
   app.on('before-quit', (event) => {
     if (!service) return;
     event.preventDefault();
+    if (quitting) return;
+    quitting = true;
     const closing = service;
-    service = undefined;
-    tray?.destroy();
-    void closing.stop().finally(() => app.quit());
+    void (async () => {
+      await closing.engine.flush();
+      if (closing.engine.snapshot().runtime.saveFailed) await closing.engine.retrySave();
+      if (closing.engine.snapshot().runtime.saveFailed) {
+        const choice = dialog.showMessageBoxSync({
+          type: 'warning', title: 'Islet has unsaved changes',
+          message: 'Islet couldn’t save your latest changes.',
+          detail: 'Keep Islet open and retry saving, or quit and lose the unsaved changes.',
+          buttons: ['Keep Islet open', 'Quit without saving'], defaultId: 0, cancelId: 0,
+        });
+        if (choice === 0) {
+          quitting = false;
+          return;
+        }
+      }
+      tray?.destroy();
+      try {
+        await closing.stop();
+      } finally {
+        service = undefined;
+        app.quit();
+      }
+    })();
   });
 }
 

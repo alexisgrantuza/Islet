@@ -1,31 +1,59 @@
-import { useMemo, useState } from 'preact/hooks';
+import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { XP_BY_EFFORT, eventLabel, formatDue } from '@islet/core';
 import type { Task } from '@islet/core';
 import { dueTone, groupTasks, hostOf } from '../../format';
 import { useNow } from '../../motion';
 import { Mascot } from '../../mascot/Mascot';
 import { CheckIcon, LinkIcon, PlusIcon, SparkleIcon, UndoIcon, XIcon } from '../icons';
+import { EFFORT_LABEL, TaskEditor } from './TaskEditor';
 import type { TabProps } from './types';
-
-const EFFORT_LABEL = { S: 'Quick', M: 'Medium', L: 'Big' } as const;
 
 export function TasksTab({ snapshot, client, report }: TabProps) {
   const { state, derived } = snapshot;
   const timezone = state.settings.timezone;
   const now = useNow();
   const groups = useMemo(() => groupTasks(state.tasks, now, timezone), [state.tasks, now, timezone]);
-  const suggestions = state.proposals.filter((p) => p.status === 'pending');
+  const suggestions = state.proposals.filter((p) => p.status === 'pending' && state.tasks.some((t) => t.id === p.taskId && t.status === 'open'));
+  const dismissed = state.tasks.filter((task) => task.status === 'dismissed').reverse();
   const [draft, setDraft] = useState('');
+  const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState<Task | null>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const returnFocus = useRef<string | null>(null);
   const [leaving, setLeaving] = useState<ReadonlySet<string>>(() => new Set());
+
+  useLayoutEffect(() => {
+    if (editing || !list.current || !returnFocus.current) return;
+    const buttons = list.current.querySelectorAll<HTMLButtonElement>('[data-edit-task]');
+    const target = Array.from(buttons).find((button) => button.dataset.editTask === returnFocus.current);
+    (target ?? list.current.querySelector('input'))?.focus();
+    returnFocus.current = null;
+  }, [editing]);
+
+  if (editing) {
+    return (
+      <TaskEditor task={editing} client={client} report={report} onClose={() => {
+        returnFocus.current = editing.id;
+        setEditing(null);
+      }} />
+    );
+  }
 
   const openCount = groups.overdue.length + groups.today.length + groups.upcoming.length + groups.anytime.length;
 
-  const submit = (event: Event) => {
+  const submit = async (event: Event) => {
     event.preventDefault();
     const title = draft.trim();
-    if (!title) return;
-    setDraft('');
-    client.addTask({ title, parse: true }).catch(report);
+    if (!title || adding) return;
+    setAdding(true);
+    try {
+      await client.addTask({ title, parse: true });
+      setDraft('');
+    } catch (error) {
+      report(error);
+    } finally {
+      setAdding(false);
+    }
   };
 
   const complete = (task: Task) => {
@@ -51,23 +79,25 @@ export function TasksTab({ snapshot, client, report }: TabProps) {
       now={now}
       timezone={timezone}
       leaving={leaving.has(task.id)}
+      onEdit={() => setEditing(task)}
       onComplete={() => complete(task)}
       onDismiss={() => client.dismissTask(task.id).catch(report)}
     />
   );
 
   return (
-    <div class="tab tasks-tab">
+    <div class="tab tasks-tab" ref={list}>
       <form class="quick-add" onSubmit={submit}>
         <input
           type="text"
           value={draft}
+          readOnly={adding}
           onInput={(e) => setDraft((e.target as HTMLInputElement).value)}
           placeholder="Add a task… try “Call Dana tomorrow 3pm”"
           aria-label="Add a task"
           maxLength={200}
         />
-        <button type="submit" class="btn btn-primary btn-icon" aria-label="Add task" disabled={!draft.trim()}>
+        <button type="submit" class="btn btn-primary btn-icon" aria-label="Add task" disabled={adding || !draft.trim()}>
           <PlusIcon size={16} />
         </button>
       </form>
@@ -116,7 +146,13 @@ export function TasksTab({ snapshot, client, report }: TabProps) {
         <div class="empty">
           <Mascot mood="idle" stage={derived.stage} size={64} calm={state.settings.professionalMode} />
           <p>
-            <strong>All clear.</strong> Add a task above, or drop meeting notes into the Notes tab and I will pull out the action items.
+            {dismissed.length > 0 ? (
+              <><strong>No open tasks.</strong> Add one above or restore a task from Dismissed below.</>
+            ) : groups.done.length > 0 ? (
+              <><strong>All clear.</strong> You can undo a completion below or add your next task above.</>
+            ) : (
+              <><strong>Start with one task.</strong> Type a reminder above or use Notes to turn meeting notes into tasks.</>
+            )}
           </p>
         </div>
       )}
@@ -134,6 +170,25 @@ export function TasksTab({ snapshot, client, report }: TabProps) {
                 {task.completion && <span class="chip xp">+{task.completion.xp} XP</span>}
                 <button type="button" class="link-btn" onClick={() => client.reopenTask(task.id).catch(report)}>
                   <UndoIcon size={12} /> Undo
+                </button>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+
+      {dismissed.length > 0 && (
+        <details class="done-list dismissed-list">
+          <summary>
+            Dismissed <span class="count">{dismissed.length}</span>
+          </summary>
+          <ul class="list">
+            {dismissed.map((task) => (
+              <li class="done-row" key={task.id}>
+                <span class="done-title" title={task.title}>{task.title}</span>
+                <button type="button" class="link-btn" aria-label={`Restore “${task.title}”`}
+                  onClick={() => client.restoreTask(task.id).catch(report)}>
+                  <UndoIcon size={12} /> Restore
                 </button>
               </li>
             ))}
@@ -160,6 +215,7 @@ function TaskRow({
   now,
   timezone,
   leaving,
+  onEdit,
   onComplete,
   onDismiss,
 }: {
@@ -167,6 +223,7 @@ function TaskRow({
   now: Date;
   timezone: string;
   leaving: boolean;
+  onEdit: () => void;
   onComplete: () => void;
   onDismiss: () => void;
 }) {
@@ -193,9 +250,19 @@ function TaskRow({
           ))}
         </div>
       </div>
-      <button type="button" class="icon-btn ghost row-dismiss" aria-label={`Remove “${task.title}”`} onClick={onDismiss}>
-        <XIcon size={14} />
-      </button>
+      <div class="task-actions">
+        <button type="button" class="icon-btn ghost row-edit" aria-label={`Edit “${task.title}”`} title="Edit task"
+          data-edit-task={task.id} onClick={onEdit} disabled={leaving}>
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"
+            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m15 5 4 4M4 16 17 3a2.8 2.8 0 0 1 4 4L8 20l-5 1z" />
+          </svg>
+        </button>
+        <button type="button" class="icon-btn ghost row-dismiss" aria-label={`Remove “${task.title}”`} title="Dismiss task"
+          onClick={onDismiss} disabled={leaving}>
+          <XIcon size={14} />
+        </button>
+      </div>
     </li>
   );
 }

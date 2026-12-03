@@ -1,5 +1,7 @@
 import type { ActionId, ConfigPatch, ConfigStatus, EngineEvent, NewTaskInput, Scenario, Settings, Snapshot, TaskPatch } from '@islet/core';
 
+import type { NoteInput, NotePreview, NoteSelection } from '@islet/core';
+
 export type { ConfigPatch, ConfigStatus };
 
 export type ClientEvent = EngineEvent | { type: 'connection'; online: boolean };
@@ -9,13 +11,19 @@ export interface IsletClient {
   readonly mode: 'demo' | 'server';
   readonly canSimulate: boolean;
   snapshot(): Snapshot | null;
+  retrySave(): Promise<void>;
+  finishWelcome(name: string, complete: boolean): Promise<void>;
   subscribe(listener: (event: ClientEvent) => void): () => void;
-  addNote(input: { title?: string; text: string; source?: 'paste' | 'file'; fileName?: string }): Promise<void>;
+  addNote(input: NoteInput): Promise<void>;
+  previewNote(input: NoteInput): Promise<NotePreview>;
+  confirmNote(id: string, tasks: NoteSelection[]): Promise<void>;
+  cancelNote(id: string): Promise<void>;
   addTask(input: NewTaskInput): Promise<void>;
   updateTask(id: string, patch: TaskPatch): Promise<void>;
   completeTask(id: string): Promise<void>;
   reopenTask(id: string): Promise<void>;
   dismissTask(id: string): Promise<void>;
+  restoreTask(id: string): Promise<void>;
   resolveProposal(id: string, accept: boolean): Promise<void>;
   act(notificationId: string, action: ActionId): Promise<void>;
   setSettings(patch: Partial<Settings>): Promise<void>;

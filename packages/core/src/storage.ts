@@ -39,6 +39,7 @@ export function defaultSettings(timezone: string): Settings {
 export function createInitialState(timezone: string): AppState {
   return {
     version: 1,
+    welcome: { name: 'Islet', status: 'new' },
     tasks: [],
     notes: [],
     proposals: [],
@@ -57,6 +58,7 @@ export function hydrateState(stored: AppState, timezone: string): AppState {
   return {
     ...fresh,
     ...stored,
+    welcome: stored.welcome ?? { name: 'Islet', status: 'skipped' },
     progress: { ...fresh.progress, ...stored.progress, streak: { ...fresh.progress.streak, ...stored.progress?.streak } },
     settings: { ...fresh.settings, ...stored.settings },
     alerts: { ...stored.alerts },

@@ -60,7 +60,7 @@ function boldnessOf(s: Settings): Boldness | 'custom' {
   return match ?? 'custom';
 }
 
-export function SettingsTab({ snapshot, client, report }: TabProps) {
+export function SettingsTab({ snapshot, client, report, onReplay, reviewPending }: TabProps & { onReplay: () => void; reviewPending: boolean }) {
   const settings = snapshot.state.settings;
   const [config, setConfig] = useState<ConfigStatus | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -86,6 +86,14 @@ export function SettingsTab({ snapshot, client, report }: TabProps) {
     <div class="tab settings-tab">
       <section aria-label="Personality">
         <h3 class="section-title">Personality</h3>
+        <div class="setting-row">
+          <span class="setting-icon"><SparkleIcon size={16} /></span>
+          <span class="setting-text">
+            <strong>Meet your companion</strong>
+            <small>{reviewPending ? 'Finish reviewing your note to replay the tour.' : 'Rename your buddy or try the sample note.'}</small>
+          </span>
+          <button type="button" class="btn btn-small btn-ghost" onClick={onReplay} disabled={reviewPending}>Replay tour</button>
+        </div>
         <Toggle
           icon={<BriefcaseIcon size={16} />}
           label="Professional mode"
@@ -227,7 +235,7 @@ export function SettingsTab({ snapshot, client, report }: TabProps) {
           </span>
           <span class="setting-text">
             <strong>How bold should I be?</strong>
-            <small>Cautious asks before completing anything. Bold completes more on its own (you can always undo).</small>
+            <small>Bold suggests more matches. Only a clear GitHub link can finish a task automatically. Meetings always need your OK.</small>
           </span>
           <select
             value={boldness}

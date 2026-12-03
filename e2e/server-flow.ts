@@ -57,11 +57,13 @@ try {
 
   // hand the agent some notes
   await page.locator('.pill').click();
+  await page.getByRole('button', { name: 'Skip tour' }).click();
   await page.getByRole('tab', { name: /Notes/ }).click();
   await page.locator('textarea[aria-label="Note text"]').fill(
     ['# Kickoff follow-ups', '- [ ] Ship the login fix https://github.com/acme/web/pull/42', '- [ ] Call with Dana about the proposal', "- [ ] Reply to Sam's email"].join('\n'),
   );
   await page.getByRole('button', { name: 'Extract tasks' }).click();
+  await page.getByRole('button', { name: 'Add 3 tasks' }).click();
   await page.getByRole('tab', { name: /Tasks/ }).click();
   await page.waitForSelector('.task:has-text("Call with Dana")', { timeout: 10_000 });
   assert.equal(await page.locator('.task').count(), 3);
@@ -78,11 +80,12 @@ try {
   assert.ok(!(await page.content()).includes('ghp_e2e_token_123456'), 'the token must not be echoed back into the page');
   console.log('ok  saved GitHub token and calendar address; secrets are not echoed');
 
-  // the merged PR and the finished meeting arrive through the pollers and complete their tasks
+  // Only the linked PR completes automatically. The calendar item must wait for a decision.
   await page.waitForFunction(
     async (url: string) => {
       const s = await (await fetch(url + '/api/state', { headers: { 'x-islet-token': (document.querySelector('meta[name="islet-token"]') as HTMLMetaElement).content } })).json();
-      return s.snapshot.state.tasks.filter((t: any) => t.status === 'done').length === 2;
+      return s.snapshot.state.tasks.filter((t: any) => t.status === 'done').length === 1 &&
+        s.snapshot.state.proposals.some((p: any) => p.status === 'pending' && p.event.kind === 'meeting_ended');
     },
     service.url,
     { timeout: 20_000 },
@@ -93,6 +96,9 @@ try {
   await page.getByRole('button', { name: /Check connections now/ }).click();
   await page.waitForTimeout(1500);
   assert.equal(service.engine.snapshot().state.activity.length, before, 'polling again must not repeat what was already handled');
+  await page.getByRole('tab', { name: /Tasks/ }).click();
+  await page.locator('#panel-tasks').getByRole('button', { name: 'Yes, done' }).click();
+  await page.locator('#panel-tasks').getByRole('button', { name: 'Yes, done' }).waitFor({ state: 'hidden' });
   await page.mouse.click(40, 700); // click away: the panel closes
   await quiet();
 

@@ -152,9 +152,22 @@ describe('scoreEventForTask', () => {
     expect(scoreEventForTask(prMerged(), task('a', 'Land acme/web#142'))?.confidence).toBeGreaterThanOrEqual(0.95);
   });
 
-  it('trusts a bare #number mention almost as much', () => {
+  it('keeps bare numbers in the confirmation range', () => {
     const s = scoreEventForTask(prMerged({ repo: undefined, url: undefined }), task('a', 'Land #142'));
-    expect(s?.confidence).toBe(0.9);
+    expect(s?.confidence).toBeGreaterThanOrEqual(0.5);
+    expect(s?.confidence).toBeLessThan(0.85);
+  });
+
+  it('ignores conflicting references even when the title matches exactly', () => {
+    const event = prMerged();
+    for (const ref of ['acme/mobile#142', 'acme/web#1420', '#143', 'https://github.com/acme/web/issues/142']) {
+      expect(scoreEventForTask(event, task('a', event.title, { details: ref }))).toBeUndefined();
+    }
+  });
+
+  it('does not treat identical wording as a link', () => {
+    const event = prMerged();
+    expect(scoreEventForTask(event, task('a', event.title))?.confidence).toBeLessThan(0.85);
   });
 
   it('asks rather than assumes when only the wording overlaps', () => {
@@ -163,9 +176,11 @@ describe('scoreEventForTask', () => {
     expect(s?.confidence).toBeLessThan(0.85);
   });
 
-  it('completes meeting-style tasks when the matching meeting ends', () => {
+  it('asks about a meeting-style task when the matching meeting ends', () => {
     const meeting: ExternalEvent = { id: 'gcal:1', source: 'gcal', kind: 'meeting_ended', title: 'Sync with Dana', at: '2026-10-04T09:30:00Z' };
-    expect(scoreEventForTask(meeting, task('a', 'Call with Dana about proposal'))?.confidence).toBeGreaterThanOrEqual(0.85);
+    const s = scoreEventForTask(meeting, task('a', 'Call with Dana about proposal'));
+    expect(s?.confidence).toBeGreaterThanOrEqual(0.5);
+    expect(s?.confidence).toBeLessThan(0.85);
   });
 
   it('does not let a shared name complete an unrelated non-meeting task', () => {
@@ -179,6 +194,16 @@ describe('scoreEventForTask', () => {
 });
 
 describe('matchCompletionsHeuristic', () => {
+  it('asks once when two open tasks link to the same item', () => {
+    const openTasks = [
+      task('review', 'Review acme/web#142'),
+      task('ship', 'Ship it', { links: ['https://github.com/ACME/web/pull/142'] }),
+    ];
+    const matches = matchCompletionsHeuristic({ ...base, events: [prMerged()], openTasks });
+    expect(matches).toHaveLength(1);
+    expect(matches[0]!.confidence).toBeLessThan(0.85);
+  });
+
   it('pairs each event with its single best task and each task at most once', () => {
     const events = [prMerged(), prMerged({ id: 'github:acme/web#150', number: 150, url: 'https://github.com/acme/web/pull/150', title: 'Add dark mode' })];
     const openTasks = [

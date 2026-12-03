@@ -1,0 +1,29 @@
+.buddy-name { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.panel-title .stage-name, .panel-banner button { flex: none; }
+.pill-level[data-unsaved] { color: var(--danger); }
+.panel .tabs[hidden], .panel .tab-body[hidden] { display: none; }
+.welcome {
+  flex: 1; min-height: 0; overflow: auto; padding: 22px 4px 16px;
+  border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 14px;
+  scrollbar-width: thin; overflow-wrap: anywhere;
+}
+.welcome-step { display: flex; align-items: center; gap: 7px; font-size: 11px; font-weight: 700; letter-spacing: .09em; color: var(--accent); }
+.welcome-step span { display: flex; gap: 4px; margin-left: auto; }
+.welcome-step i { width: 21px; height: 4px; border-radius: 3px; background: var(--surface-3); }
+.welcome-step .lit { background: var(--accent); }
+.welcome h2 { margin: 2px 0 0; font-size: 26px; letter-spacing: -.04em; line-height: 1.12; }
+.welcome p { margin: 0; line-height: 1.55; color: var(--ink-2); font-size: 14px; }
+.welcome .welcome-hint { font-size: 12px; }
+.welcome label { display: grid; gap: 7px; font-size: 12px; font-weight: 600; }
+.welcome input, .welcome pre, .welcome-task {
+  margin: 0; padding: 14px; border: 1px solid var(--line); border-radius: 12px;
+  font-size: 14px; color: var(--ink); background: var(--surface-2);
+}
+.welcome input { font-family: inherit; width: 100%; }
+.welcome pre { white-space: pre-wrap; font-size: 13px; line-height: 1.85; }
+.welcome-task { display: flex; align-items: center; gap: 10px; font-weight: 600; }
+.welcome-task svg { color: var(--accent); }
+.welcome-actions { margin-top: auto; display: flex; gap: 10px; }
+.welcome-actions button { height: 38px; }
+.welcome-actions button[type=submit] { flex: 1; background: var(--accent); color: var(--accent-ink); }
+.welcome-actions button[type=submit]:hover { background: #ffb68e; }

@@ -139,6 +139,91 @@ describe('notes', () => {
   });
 });
 
+describe('reviewing a note', () => {
+  it('keeps previews out of saved state and discards them on cancel', async () => {
+    const t = await ready();
+    const before = t.engine.snapshot().state;
+    const preview = await t.engine.previewNote({ text: MEETING_NOTES + 'x'.repeat(500), source: 'file', fileName: 'Kickoff.md' });
+    expect(preview).toMatchObject({ title: 'Kickoff', source: 'file', fileName: 'Kickoff.md', agent: 'offline' });
+    expect(preview.preview).toHaveLength(400);
+    expect(preview.tasks).toHaveLength(4);
+    expect(t.engine.snapshot().runtime.agentBusy).toBe(false);
+    t.engine.cancelNote(preview.id);
+    expect(() => t.engine.confirmNote(preview.id, [{ index: 0 }])).toThrow(EngineError);
+    await t.engine.flush();
+    expect(t.storage.state).toBeNull();
+    expect(t.engine.snapshot().state).toEqual(before);
+    expect(t.notifications).toEqual([]);
+  });
+
+  it('commits only selected edits once, preserving links without asking the agent again', async () => {
+    let reads = 0;
+    const agent = new HeuristicAgent();
+    const t = await ready({ agent: {
+      ...stubAgent([]),
+      extractTasks: async (input) => {
+        reads++;
+        return agent.extractTasks(input);
+      },
+    } });
+    const preview = await t.engine.previewNote({ text: MEETING_NOTES });
+    const selected = [{ index: 3, title: 'Check Safari', details: 'Owner: Raj', due: '2026-10-09T12:15', priority: 'low', effort: 'S' } as const];
+    const { note, tasks } = t.engine.confirmNote(preview.id, selected);
+    expect(tasks).toHaveLength(1);
+    expect(tasks[0]).toMatchObject({
+      title: 'Check Safari', details: 'Owner: Raj', due: '2026-10-09T12:15', priority: 'low', effort: 'S',
+      origin: 'note', noteId: note.id, links: ['https://github.com/acme/web/pull/142'],
+    });
+    expect(note.taskIds).toEqual([tasks[0]!.id]);
+    expect(() => t.engine.confirmNote(preview.id, selected)).toThrow(EngineError);
+    expect(reads).toBe(1);
+    expect(t.engine.snapshot().state.notes).toHaveLength(1);
+    expect(t.notifications).toHaveLength(1);
+  });
+
+  it('skips known duplicates, newly opened tasks and titles made identical in review', async () => {
+    const t = await ready();
+    t.engine.addTask({ title: 'Book the room' });
+    const preview = await t.engine.previewNote({ text: '- [ ] Book the room\n- [ ] Check tickets\n- [ ] Send the deck\n- [ ] Order lunch' });
+    expect(preview.duplicates).toBe(1);
+    expect(preview.tasks.map((task) => task.title)).toEqual(['Check tickets', 'Send the deck', 'Order lunch']);
+    t.engine.addTask({ title: 'Check tickets' });
+    const { note, tasks } = t.engine.confirmNote(preview.id, [{ index: 0 }, { index: 1 }, { index: 2, title: ' SEND  the DECK ' }]);
+    expect(tasks.map((task) => task.title)).toEqual(['Send the deck']);
+    expect(note.duplicates).toBe(3);
+  });
+
+  it('rejects invalid edits atomically and leaves the preview available to correct', async () => {
+    const t = await ready();
+    const preview = await t.engine.previewNote({ text: MEETING_NOTES });
+    for (const bad of [{ index: 0 }, { index: -1 }, { index: 1, title: ' ' }, { index: 1, due: 'not-a-date' }]) {
+      expect(() => t.engine.confirmNote(preview.id, [{ index: 0 }, bad])).toThrow(EngineError);
+    }
+    expect(t.engine.snapshot().state.tasks).toEqual([]);
+    expect(t.engine.snapshot().state.notes).toEqual([]);
+    const { tasks } = t.engine.confirmNote(preview.id, [{ index: 0, due: null, details: null }]);
+    expect(tasks[0]!.due).toBeUndefined();
+    expect(tasks[0]!.details).toBeUndefined();
+  });
+
+  it('saves a note without tasks only on explicit confirmation', async () => {
+    const t = await ready();
+    const preview = await t.engine.previewNote({ text: 'Lunch was great.' });
+    expect(preview.tasks).toEqual([]);
+    expect(t.engine.snapshot().state.notes).toEqual([]);
+    expect(t.engine.confirmNote(preview.id, []).note.taskIds).toEqual([]);
+    expect(t.engine.snapshot().state.notes).toHaveLength(1);
+  });
+
+  it('acknowledges a note saved with every candidate deselected', async () => {
+    const t = await ready();
+    const preview = await t.engine.previewNote({ title: 'Kickoff', text: MEETING_NOTES });
+    t.engine.confirmNote(preview.id, []);
+    expect(t.last().text).toMatch(/saved/i);
+    expect(t.engine.snapshot().state.tasks).toEqual([]);
+  });
+});
+
 describe('repeated notes', () => {
   it('remembers how many tasks it left out because they were already on the list', async () => {
     const t = await ready();
@@ -177,6 +262,46 @@ describe('manual tasks', () => {
     expect(() => t.engine.updateTask(task.id, { title: '   ' })).toThrow(EngineError);
     expect(t.engine.updateTask(task.id, { due: '2026-10-09', priority: 'high' })).toMatchObject({ due: '2026-10-09', priority: 'high' });
     expect(t.engine.updateTask(task.id, { due: null }).due).toBeUndefined();
+  });
+
+  it('leaves the whole task unchanged when one field of an edit is invalid', async () => {
+    const { engine } = await ready();
+    const task = engine.addTask({ title: 'Send the deck', details: 'Draft', due: '2026-10-05' });
+    const before = engine.snapshot();
+    expect(() => engine.updateTask(task.id, { title: 'Edited', details: null, due: '2026-02-30' })).toThrow(EngineError);
+    expect(engine.snapshot()).toEqual(before);
+  });
+
+  it('restores a dismissed note task with its edits, links and progress intact', async () => {
+    const { engine } = await ready();
+    engine.completeTask(engine.addTask({ title: 'Fix typo' }).id);
+    const { tasks } = await engine.addNote({ text: '- [ ] Review https://github.com/acme/web/pull/142' });
+    const id = tasks[0]!.id;
+    engine.updateTask(id, { title: 'Check changes', details: 'Ask Dana', due: '2026-10-10T13:30', priority: 'high', effort: 'L' });
+    const before = engine.snapshot().state;
+    expect(before.tasks[1]!.links).toContain('https://github.com/acme/web/pull/142');
+    engine.dismissTask(id);
+    engine.restoreTask(id);
+    expect(engine.snapshot().state).toMatchObject({ tasks: before.tasks, progress: before.progress });
+    expect(engine.snapshot().state.activity[0]!.text).toContain('Restored');
+  });
+
+  it('keeps a stale restore from undoing a newer completion', async () => {
+    const { engine } = await ready();
+    const { id } = engine.addTask({ title: 'Check changes' });
+    engine.completeTask(id);
+    const before = engine.snapshot();
+    expect(() => engine.restoreTask(id)).toThrow(EngineError);
+    expect(() => engine.restoreTask('missing')).toThrow(EngineError);
+    expect(engine.snapshot()).toEqual(before);
+  });
+
+  it('retires suggestions when a task is dismissed', async () => {
+    const { engine } = await ready();
+    const { id } = engine.addTask({ title: 'Fix login redirect bug' });
+    await engine.ingestEvents([prEvent()]);
+    engine.dismissTask(id);
+    expect(engine.snapshot().state.proposals[0]!.status).toBe('expired');
   });
 
   it('refuses to act on missing or finished tasks', async () => {
@@ -288,6 +413,80 @@ describe('undo', () => {
 });
 
 describe('detecting completion from integrations', () => {
+  it('ignores the same PR number in another repository, even with a bare number in the title', async () => {
+    const t = await ready();
+    t.engine.addTask({ title: 'Merge web PR #42', details: 'https://github.com/acme/web/pull/42' });
+    await t.engine.ingestEvents([prEvent({
+      id: 'github:acme/mobile#42:merged', repo: 'acme/mobile', number: 42, url: 'https://github.com/acme/mobile/pull/42',
+    })]);
+    expect(t.notifications).toHaveLength(0);
+    expect(t.engine.snapshot().state.tasks[0]!.status).toBe('open');
+    expect(t.engine.snapshot().state.proposals).toHaveLength(0);
+  });
+
+  it('automatically completes a unique issue link in details', async () => {
+    const t = await ready();
+    t.engine.addTask({ title: 'Close the ticket', details: 'https://github.com/ACME/Web/issues/142?ref=list' });
+    await t.engine.ingestEvents([prEvent({ kind: 'issue_closed', url: 'https://github.com/acme/web/issues/142' })]);
+    expect(t.last().kind).toBe('task-completed');
+    t.engine.act(t.last().id, 'undo');
+    expect(t.engine.snapshot().state.tasks[0]!.status).toBe('open');
+  });
+
+  it.each([
+    'https://notgithub.com/acme/web/pull/142',
+    'https://example.com/acme/web#142',
+  ])('does not turn an unrelated URL into a GitHub link during quick-add: %s', async (url) => {
+    const t = await ready();
+    t.engine.addTask({ title: `Merge ${url}`, parse: true });
+    await t.engine.ingestEvents([prEvent()]);
+    expect(t.engine.snapshot().state.tasks[0]!.status).toBe('open');
+  });
+
+  it.each([
+    ['bare number', 'Merge #142'],
+    ['identical title', prEvent().title],
+    ['multiple references', 'Merge acme/web#142 and acme/web#143'],
+  ])('requires confirmation for %s even at a low auto-completion threshold', async (_, title) => {
+    const t = await ready();
+    t.engine.setSettings({ askAt: 0.5, autoCompleteAt: 0.5 });
+    t.engine.addTask({ title });
+    await t.engine.ingestEvents([prEvent()]);
+    expect(t.last().kind).toBe('completion-proposal');
+    expect(t.engine.snapshot().state.progress.xp).toBe(0);
+  });
+
+  it('checks model matches against all open tasks, including candidates omitted by the model', async () => {
+    const matches: CompletionMatch[] = [];
+    const t = await ready({ agent: stubAgent(matches) });
+    const wrong = t.engine.addTask({ title: 'Ship acme/mobile#142' });
+    const first = t.engine.addTask({ title: 'Review acme/web#142' });
+    t.engine.addTask({ title: 'Merge it', details: prEvent().url });
+    matches.push(
+      { taskId: wrong.id, eventId: prEvent().id, confidence: 1, rationale: 'same number' },
+      { taskId: first.id, eventId: prEvent().id, confidence: 0.99, rationale: 'linked' },
+    );
+    await t.engine.ingestEvents([prEvent()]);
+    expect(t.engine.snapshot().state.proposals).toMatchObject([{ taskId: first.id, status: 'pending' }]);
+    expect(t.engine.snapshot().state.tasks.every((task) => task.status === 'open')).toBe(true);
+  });
+
+  it('requires confirmation for a model match on a recurring meeting URL or title alone', async () => {
+    const matches: CompletionMatch[] = [];
+    const t = await ready({ agent: stubAgent(matches) });
+    const url = 'https://meet.google.com/abc-defg-hij';
+    const call = t.engine.addTask({ title: 'Call with Dana', details: url });
+    const fix = t.engine.addTask({ title: prEvent().title });
+    const meeting: ExternalEvent = { id: 'gcal:1', kind: 'meeting_ended', source: 'gcal', title: call.title, url, at: START };
+    matches.push(
+      { taskId: call.id, eventId: meeting.id, confidence: 1, rationale: 'same meeting' },
+      { taskId: fix.id, eventId: prEvent().id, confidence: 1, rationale: 'same title' },
+    );
+    await t.engine.ingestEvents([meeting, prEvent()]);
+    expect(t.engine.snapshot().state.proposals).toHaveLength(2);
+    expect(t.engine.snapshot().state.progress.totalCompleted).toBe(0);
+  });
+
   it('completes a task automatically when the PR it links to is merged, with an undo', async () => {
     const t = await ready();
     const task = t.engine.addTask({ title: 'Ship the login fix https://github.com/acme/web/pull/142', parse: true });
@@ -410,9 +609,9 @@ describe('detecting completion from integrations', () => {
       }),
     };
     const t = await ready({ agent });
-    t.engine.addTask({ title: 'Buy milk' });
+    t.engine.addTask({ title: 'Merge acme/web#142' });
     t.engine.addTask({ title: 'Call the bank' });
-    await t.engine.ingestEvents([prEvent({ id: 'e1' }), prEvent({ id: 'e2', number: 2 })]);
+    await t.engine.ingestEvents([prEvent({ id: 'e1' }), prEvent({ id: 'e2', number: 2, url: 'https://github.com/acme/web/pull/2' })]);
     expect(t.engine.snapshot().state.tasks.map((x) => x.status)).toEqual(['done', 'open']);
     expect(t.engine.snapshot().state.activity.find((a) => a.text.startsWith('Completed'))?.detail).toContain('100% sure');
   });

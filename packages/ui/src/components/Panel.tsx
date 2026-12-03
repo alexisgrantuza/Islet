@@ -1,4 +1,6 @@
 import { STAGE_UNLOCKS } from '@islet/core';
+import { useState } from 'preact/hooks';
+import { Welcome } from './Welcome';
 import type { Snapshot } from '@islet/core';
 import type { IsletClient } from '../client';
 import type { IslandController, Tab } from '../controller';
@@ -19,6 +21,9 @@ const TABS: Array<{ id: Tab; label: string; icon: typeof ListIcon }> = [
 
 export function Panel({ c, client, snapshot }: { c: IslandController; client: IsletClient; snapshot: Snapshot }) {
   const { state, derived: d } = snapshot;
+  const [tour, setTour] = useState(client.mode === 'server' && state.welcome.status === 'new');
+  const [retrying, setRetrying] = useState(false);
+  const showTour = tour && !c.notePreview;
   const now = useNow();
   const attention =
     state.proposals.filter((p) => p.status === 'pending').length +
@@ -32,7 +37,8 @@ export function Panel({ c, client, snapshot }: { c: IslandController; client: Is
         <span class="panel-mascot-gap" aria-hidden="true" />
         <div class="panel-id">
           <div class="panel-title">
-            Level {d.level} <span class="stage-name">{STAGE_UNLOCKS[d.stage].name}</span>
+            <span class="buddy-name">{state.welcome.name}</span>
+            <span class="stage-name">Lv {d.level} · {STAGE_UNLOCKS[d.stage].name}</span>
           </div>
           <div
             class="xp-bar"
@@ -82,8 +88,19 @@ export function Panel({ c, client, snapshot }: { c: IslandController; client: Is
         </div>
       )}
       {!c.online && <div class="panel-banner">Lost contact with the local agent. Reconnecting…</div>}
+      {snapshot.runtime.saveFailed && (
+        <div class="panel-banner danger" role="alert">
+          <span>Changes aren’t saved. Keep Islet open while we retry.</span>
+          <button type="button" class="btn btn-small btn-ghost" disabled={retrying} onClick={() => {
+            setRetrying(true);
+            client.retrySave().catch(c.report).finally(() => setRetrying(false));
+          }}>{retrying ? 'Retrying…' : 'Retry save'}</button>
+        </div>
+      )}
 
-      <nav class="tabs" role="tablist" aria-label="Sections">
+      {showTour && <Welcome {...tabProps} onClose={() => { setTour(false); c.setTab('tasks'); }} />}
+
+      <nav class="tabs" role="tablist" aria-label="Sections" hidden={showTour}>
         {TABS.map(({ id, label, icon: Icon }) => (
           <button
             key={id}
@@ -102,18 +119,21 @@ export function Panel({ c, client, snapshot }: { c: IslandController; client: Is
         ))}
       </nav>
 
-      <div class="tab-body">
+      <div class="tab-body" hidden={showTour}>
         <section role="tabpanel" id="panel-tasks" aria-labelledby="tab-tasks" hidden={c.tab !== 'tasks'}>
           <TasksTab {...tabProps} />
         </section>
         <section role="tabpanel" id="panel-notes" aria-labelledby="tab-notes" hidden={c.tab !== 'notes'}>
-          <NotesTab {...tabProps} />
+          <NotesTab {...tabProps} preview={c.notePreview} setPreview={(preview) => {
+            setTour(false);
+            c.setNotePreview(preview);
+          }} />
         </section>
         <section role="tabpanel" id="panel-activity" aria-labelledby="tab-activity" hidden={c.tab !== 'activity'}>
           <ActivityTab {...tabProps} />
         </section>
         <section role="tabpanel" id="panel-settings" aria-labelledby="tab-settings" hidden={c.tab !== 'settings'}>
-          <SettingsTab {...tabProps} />
+          <SettingsTab {...tabProps} onReplay={() => setTour(true)} reviewPending={Boolean(c.notePreview)} />
         </section>
       </div>
     </div>

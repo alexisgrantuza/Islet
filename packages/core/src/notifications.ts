@@ -17,9 +17,9 @@ export function tasksExtracted(
   const base = { kind: 'tasks-extracted', mood: 'chatty', priority: 1, ttlMs: 7000, confetti: false } as const;
 
   if (p.count === 0) {
-    const text = v.professional
-      ? `No tasks found in “${p.noteTitle}”.`
-      : `I read “${p.noteTitle}” but found no tasks. Bullets or a checklist help me spot them.`;
+    const text = p.duplicates
+      ? `Saved “${p.noteTitle}”. Skipped ${plural(p.duplicates, 'duplicate')}.`
+      : `Saved “${p.noteTitle}” without adding tasks.`;
     return { ...base, priority: 0, text, actions: [] };
   }
 

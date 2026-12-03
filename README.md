@@ -2,20 +2,22 @@
 
 A gamified, agentic work companion that lives in a pill at the top of your screen.
 
-*Islet is a working name and the mascot is a placeholder, so swap in your own branding.*
+**[Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md) · [Windows beta guide](docs/windows-beta.md)**
+
+The public download is v0.1.0. This branch contains the v0.2 Windows beta candidate. Run `npm run build:beta` on Windows x64 to build a separate ZIP and demo under `dist/beta/`.
 
 <p align="center">
   <img src="docs/island-extracted.png" width="48%" alt="The island expanding to announce tasks found in uploaded notes" />
   <img src="docs/island-celebrate.png" width="48%" alt="The mascot celebrating a task completed by a merged pull request, with an XP badge and an Undo button" />
 </p>
 
-You give it notes and tasks. It watches your tools. When something finishes (a pull request merges, a meeting ends) the island expands, the mascot reacts, and it tells you what it did and why. Finishing work earns XP, levels, streaks, and new looks for the mascot.
+Give Islet a note, then choose which tasks to keep. A uniquely linked GitHub pull request can finish a task automatically. Meeting endings and uncertain matches ask for confirmation. Finishing work earns XP, levels, streaks and new looks for the mascot.
 
 This is the MVP described in *Agentic Gamified Companion App Ideas*: a desktop island with an animated mascot, note and task upload, an agent that extracts tasks and detects completion from Google Calendar and GitHub, and basic XP and streaks.
 
 ## Try it
 
-**Windows x64 desktop download.** [Download the Windows ZIP from this repository](https://github.com/alexisgrantuza/Islet/raw/refs/heads/main/landing/dist/downloads/islet-windows-x64.zip), extract it, and run **Islet Setup.exe**. Choose **Install Islet**, then **Open Islet**. The unsigned setup downloads and verifies Electron on first use and adds Islet to your Start menu. You can also [visit the landing page](https://islet-desktop-companion.primdecor10.chatgpt.site) or [try the browser demo](https://islet-desktop-companion.primdecor10.chatgpt.site/demo.html).
+**Windows x64 desktop download.** [Download the public Windows ZIP](https://github.com/alexisgrantuza/Islet/raw/refs/heads/main/landing/dist/downloads/islet-windows-x64.zip), extract it, and run **Islet Setup.exe**. Choose **Install Islet**, then **Open Islet**. The unsigned setup downloads and verifies Electron on first use and adds Islet to your Start menu. You can also [visit the landing page](https://islet-phi.vercel.app/) or [try the browser demo](https://islet-phi.vercel.app/demo.html).
 
 **Run from source.** You need Node.js 22.12 or newer.
 
@@ -36,6 +38,10 @@ On macOS the island sits at the top centre of the primary display, where a notch
 
 ## What it does
 
+**First run.** Open the island to name your companion and try an offline sample. Complete the tour for one task reward or skip it. Replay it in Settings to rename your buddy. Existing profiles go straight to Tasks.
+
+**Review and edit.** Notes lets you select and correct extracted tasks before saving. In Tasks, use the pencil to change a title, details, date, time, effort or priority. Open Dismissed to restore a task. If a write fails, keep Islet open and choose **Retry save**. The app also retries every 30 seconds.
+
 **An island that behaves.** It rests as a small black pill with the mascot tucked inside, next to level, XP and streak. When there is something to say, the mascot is pulled out of the pill like liquid: the pill and a dark halo around the mascot are joined by a stretching neck, the neck lets go, the halo stays around the mascot until it is fully out and then dissolves, and the pill wobbles back and opens on spring physics for the message. The shape is an SVG blur-and-threshold filter, so the merged silhouette is plain black with no glass edge. When the message is done the mascot goes back in. **Settings > Animation** lets you pick how: *Surprise me* (a different one each time), *Pulled in*, *Slash*, *Punch*, or *Simple* (springs only, no effects). In *Pulled in* the pill reaches out and grabs it through a neck of liquid, in *Slash* the mascot cuts the pill open and dives through the cut, and in *Punch* it hits the pill, which cracks, bursts and heals around it. Opening the panel docks the mascot in the header. `?enter=suck|slash|punch` forces one while *Surprise me* is on; `node e2e/motion.mjs punch` records it and cuts contact sheets into `e2e/out`. Higher priority messages go first, hovering pauses the timer, and the buttons on a message do real work (Undo, Yes, done, Done).
 
 **Six moods, four stages.** Idle, Thinking, Celebrating, Alert, Sleeping and Chatty, as in the animation spec. The mascot gains a scarf at level 3, a cape at level 5 and a crown at level 8. See [`docs/mascot-states.png`](docs/mascot-states.png), or open `?gallery`.
@@ -54,9 +60,9 @@ On macOS the island sits at the top centre of the primary display, where a notch
 
 | Confidence | What happens |
 | --- | --- |
-| **85% and up** (a task links to the PR, or the event clearly is the task) | Completed automatically, with an **Undo** button. |
-| **50% to 85%** | The island asks: *"PR #150 merged. Is "Review pricing page copy" done?"* |
-| Below 50% | Ignored. |
+| At least 85% with one matching GitHub reference on exactly one open task | Completed automatically, with an **Undo** button. |
+| At least 50% for other plausible matches, including calendar events | Islet asks for confirmation. |
+| Below 50% or a conflicting repository or item reference | Ignored. |
 
 Every decision is written to the **Activity** tab with its reason: *"PR #42 merged · The task links to this PR (98% sure)"*. The thresholds can be changed in Settings ("How bold should I be?").
 
@@ -134,13 +140,14 @@ The agent is deliberately **event-driven with single structured calls**, not an 
 - The desktop window has no Node access, an allow-listed preload bridge, denied popups, permissions and outside navigation, and blocks requests to any other origin.
 - Islet stores tasks and preferences in `state.json` and connection settings in `config.json`. On Windows, file access control lists (ACLs) restrict ordinary accounts' access to the account running Islet. Startup also repairs permissions on files from older builds, including interrupted saves and damaged-state backups. Unix saves use mode `0600`.
 - These files contain plaintext JSON. Software running as your Windows account can read them, and a local administrator can take ownership. The settings interface reports whether a secret is configured.
-- Notes are sent to Claude **only if you add an API key**. Note text is not stored.
+- The offline parser runs locally. A connected AI provider receives note text during extraction, before review. Review drafts stay in memory. Saving stores up to 400 characters of preview text, task details and optional summaries.
 - Not done yet: encrypting secrets with the OS keychain (Electron `safeStorage`).
 
 ## Development
 
 ```bash
-npm test            # 200+ unit and integration tests (engine, parsers, agents, server, UI logic)
+npm test            # unit and integration tests (engine, parsers, agents, server, UI logic)
+npm run e2e:beta    # onboarding, recovery, task editing, review and restart
 npm run typecheck   # all four packages
 npm run build       # UI + service bundle + desktop bundle
 ```
@@ -168,7 +175,7 @@ Verified in the build environment: all unit and integration tests; the service o
 - **Real GitHub and Google Calendar accounts.** Both are covered by fixtures and mocked HTTP only.
 - **Dragging a real file from Finder or Explorer.** The whole sequence is tested with browser drag events carrying a real `File`, in Chromium and in the Electron window. A drag that starts in another app goes through the operating system, and a click-through window cannot normally receive one, so the desktop app watches the cursor and opens the window to the mouse near the island (this is tested with a faked cursor). Whether macOS and Windows then hand the drop to the window has not been tried on those systems.
 - **How the islets feel on a real desktop.** Their motion is a small simulation with unit tests (positions stay finite and on screen for minutes, conversations never overlap, the cheer and the way home end cleanly), and the page was checked in Chromium and in the Electron window against a model that takes 6 to 16 seconds, on a dark and a light backdrop. How they look over your own wallpaper, and how smoothly they run on a slow machine, has not been tried.
-- **macOS and Windows windowing.** Notch placement over the menu bar, always-on-top above full-screen apps, and click-through forwarding were only exercised on Linux with a virtual display.
+- **Windowing.** The Windows Electron smoke test covered positioning, click-through, focus and the panel shortcut on one display. Multiple monitors, scaling, full-screen apps and macOS notch placement still need hands-on checks.
 
 ## Known gaps and what comes next
 

@@ -1,3 +1,4 @@
+import { completionEvidence } from './agent/completion';
 import { quickTaskFromText } from './agent/heuristic';
 import { MAX_NOTE_CHARS } from './agent/types';
 import type { Agent, ExtractedTask, ExtractionResult, MatchResult } from './agent/types';
@@ -14,7 +15,7 @@ import {
   xpForCompletion,
 } from './gamification';
 import * as copy from './notifications';
-import { IDLE_BEHAVIORS, MOTION_STYLES } from './types';
+import { IDLE_BEHAVIORS, MOTION_STYLES, TOUR_TASK } from './types';
 import type { NotificationDraft, Voice } from './notifications';
 import { createInitialState, hydrateState } from './storage';
 import type { Storage } from './storage';
@@ -65,6 +66,25 @@ export interface EngineDeps {
   onError?: (error: unknown) => void;
 }
 
+export interface NoteInput {
+  title?: string;
+  text: string;
+  source?: 'paste' | 'file';
+  fileName?: string;
+}
+
+/** A short-lived review. Neither the full text nor pending candidates enter AppState. */
+export interface NotePreview extends Omit<Note, 'createdAt' | 'taskIds'> {
+  tasks: ExtractedTask[];
+  duplicates: number;
+}
+
+export interface NoteSelection extends TaskPatch {
+  /** Position in the original preview, independent of which other tasks were selected. */
+  index: number;
+  links?: string[];
+}
+
 export interface NewTaskInput {
   title: string;
   details?: string;
@@ -99,6 +119,7 @@ export interface CompletionResult {
 
 const MAX_ACTIVITY = 200;
 const MAX_NOTES = 200;
+const MAX_NOTE_PREVIEWS = 20;
 const MAX_FINISHED_TASKS = 300;
 const MAX_PROCESSED_EVENTS = 1000;
 const MAX_RECENT_NOTIFICATIONS = 60;
@@ -119,7 +140,7 @@ function detectTimezone(): string {
 
 function deriveTitle(text: string, fileName?: string): string {
   if (fileName) return fileName.replace(/\.[^.]+$/, '').slice(0, 80);
-  const first = text.split('\n').map((l) => l.replace(/^[#>*\s-]+/, '').trim()).find(Boolean) ?? 'Untitled note';
+  const first = text.split('\n').map((l) => l.replace(/^[#>*\s-]+/, '').replace(/^\[[ xX]\]\s+/, '').trim()).find(Boolean) ?? 'Untitled note';
   return first.length > 60 ? `${first.slice(0, 59).trimEnd()}…` : first;
 }
 
@@ -130,6 +151,7 @@ function cleanTitle(title: string): string {
 }
 
 export class Engine {
+  private readonly notePreviews = new Map<string, NotePreview>();
   private state: AppState;
   private runtime: Runtime = { agentBusy: false, agentMode: 'offline', heldCount: 0 };
   private busy = 0;
@@ -184,14 +206,41 @@ export class Engine {
     });
   }
 
-  /** Resolves once every queued write has reached storage. */
+  /** Wait for queued writes. A failed write leaves runtime.saveFailed set until recovery. */
   flush(): Promise<void> {
     return this.writes;
   }
 
+  retrySave(): Promise<void> {
+    if (this.runtime.saveFailed) this.enqueueSave();
+    return this.flush();
+  }
+
+  finishWelcome(name: string, complete: boolean): void {
+    const trimmed = name.trim() || 'Islet';
+    if (trimmed.length > 24) throw new EngineError('invalid', 'Use up to 24 characters for the name.');
+    const firstWin = complete && this.state.welcome.status !== 'completed';
+    this.state.welcome = {
+      name: trimmed,
+      status: complete || this.state.welcome.status === 'completed' ? 'completed' : 'skipped',
+    };
+    if (firstWin) {
+      const task = this.buildTask({ title: TOUR_TASK, priority: 'normal', effort: 'S', links: [] }, 'manual')!;
+      this.state.tasks.push(task);
+      this.completeTask(task.id);
+    } else {
+      this.commit();
+    }
+  }
+
   // ---- notes and tasks ----------------------------------------------------
 
-  async addNote(input: { title?: string; text: string; source?: 'paste' | 'file'; fileName?: string }) {
+  async addNote(input: NoteInput) {
+    const preview = await this.previewNote(input);
+    return this.confirmNote(preview.id, preview.tasks.map((_, index) => ({ index })));
+  }
+
+  async previewNote(input: NoteInput): Promise<NotePreview> {
     const text = input.text.replace(/\0/g, '').trim();
     if (!text) throw new EngineError('empty-note', 'The note is empty.');
     if (text.length > MAX_NOTE_CHARS) {
@@ -216,33 +265,87 @@ export class Engine {
       throw error;
     }
     this.runtime.agentMode = result.agent;
-
-    const created: Task[] = [];
+    this.endWork();
+    const open = this.openTasks();
+    const openIds = new Set(open.map((t) => t.id));
+    const seen = new Set(open.map((t) => t.title.toLowerCase()));
+    const tasks: ExtractedTask[] = [];
     let duplicates = 0;
-    const openIds = new Set(this.openTasks().map((t) => t.id));
-    const noteId = this.id('note');
     for (const ex of result.tasks) {
-      if (ex.duplicateOf && openIds.has(ex.duplicateOf)) {
+      if (!ex.title.trim()) continue;
+      const taskTitle = cleanTitle(ex.title);
+      const key = taskTitle.toLowerCase();
+      if ((ex.duplicateOf && openIds.has(ex.duplicateOf)) || seen.has(key)) {
         duplicates++;
         continue;
       }
-      const task = this.buildTask(ex, 'note', noteId);
-      if (task) created.push(task);
+      seen.add(key);
+      tasks.push({ ...ex, title: taskTitle });
     }
-    this.state.tasks.push(...created);
-
-    const note: Note = {
-      id: noteId,
+    const preview: NotePreview = {
+      id: this.id('note'),
       title,
       preview: text.slice(0, 400),
       chars: text.length,
-      createdAt: this.iso(),
       source: input.source ?? 'paste',
       ...(input.fileName ? { fileName: input.fileName } : {}),
-      taskIds: created.map((t) => t.id),
-      ...(duplicates ? { duplicates } : {}),
+      tasks,
+      duplicates,
       ...(result.summary ? { summary: result.summary } : {}),
       agent: result.agent,
+    };
+    this.notePreviews.set(preview.id, preview);
+    if (this.notePreviews.size > MAX_NOTE_PREVIEWS) this.notePreviews.delete(this.notePreviews.keys().next().value!);
+    return structuredClone(preview);
+  }
+
+  cancelNote(id: string): void {
+    this.notePreviews.delete(id);
+  }
+
+  confirmNote(id: string, selections: NoteSelection[]) {
+    const preview = this.notePreviews.get(id);
+    if (!preview) throw new EngineError('not-found', 'This review has ended. Cancel and extract the note again.');
+    const { tasks, duplicates: skipped, summary, ...metadata } = preview;
+    const { title } = metadata;
+    const timezone = this.state.settings.timezone;
+    const created: Task[] = [];
+    const indices = new Set<number>();
+    const seen = new Set(this.openTasks().map((t) => t.title.toLowerCase()));
+    let duplicates = skipped;
+    for (const edit of selections) {
+      const original = tasks[edit.index];
+      if (!Number.isInteger(edit.index) || !original || indices.has(edit.index)) {
+        throw new EngineError('invalid', 'Choose each task only once from this review.');
+      }
+      indices.add(edit.index);
+      const taskTitle = cleanTitle(edit.title ?? original.title);
+      if (edit.due && !isValidDue(edit.due)) throw new EngineError('invalid', 'Enter a valid date and time.');
+      const key = taskTitle.toLowerCase();
+      if (seen.has(key)) {
+        duplicates++;
+        continue;
+      }
+      seen.add(key);
+      const task = this.buildTask({
+        title: taskTitle,
+        details: edit.details === undefined ? original.details : edit.details ?? undefined,
+        due: edit.due === undefined ? original.due : edit.due ?? undefined,
+        priority: edit.priority ?? original.priority,
+        effort: edit.effort ?? original.effort,
+        links: edit.links ? [...edit.links] : original.links,
+      }, 'note', id);
+      if (task) created.push(task);
+    }
+    // Consume only after validating every selection. Retrying a failed edit is safe.
+    this.notePreviews.delete(id);
+    this.state.tasks.push(...created);
+    const note: Note = {
+      ...metadata,
+      createdAt: this.iso(),
+      taskIds: created.map((t) => t.id),
+      ...(duplicates ? { duplicates } : {}),
+      ...(summary && created.length === tasks.length && selections.every((s) => Object.keys(s).length === 1) ? { summary } : {}),
     };
     this.state.notes.unshift(note);
     this.state.notes.length = Math.min(this.state.notes.length, MAX_NOTES);
@@ -250,14 +353,13 @@ export class Engine {
     const soonest = created
       .filter((t): t is Task & { due: string } => t.due !== undefined)
       .sort((a, b) => dueToEpoch(a.due, timezone) - dueToEpoch(b.due, timezone))[0];
-    this.endWork();
     this.notify(
       copy.tasksExtracted(this.voice(), {
         noteTitle: title,
         count: created.length,
         duplicates,
         ...(soonest ? { soonest: { title: soonest.title, dueLabel: this.dueLabelInline(soonest.due) } } : {}),
-        ...(result.summary ? { agentSummary: result.summary } : {}),
+        ...(note.summary ? { agentSummary: note.summary } : {}),
       }),
       { activity: { kind: 'note', text: `Read “${title}”: ${created.length} task${created.length === 1 ? '' : 's'} found`, ...(duplicates ? { detail: `${duplicates} duplicate${duplicates === 1 ? '' : 's'} skipped` } : {}) } },
     );
@@ -288,19 +390,17 @@ export class Engine {
 
   updateTask(id: string, patch: TaskPatch): Task {
     const task = this.requireOpen(id);
+    if (patch.due && !isValidDue(patch.due)) {
+      throw new EngineError('invalid', 'Dates look like 2026-10-12 or 2026-10-12T15:00.');
+    }
     if (patch.title !== undefined) task.title = cleanTitle(patch.title);
     if (patch.details !== undefined) {
       if (patch.details === null || !patch.details.trim()) delete task.details;
       else task.details = patch.details.trim();
     }
-    if (patch.due !== undefined) {
-      if (patch.due === null || patch.due === '') {
-        delete task.due;
-      } else if (isValidDue(patch.due)) {
-        task.due = patch.due;
-      } else {
-        throw new EngineError('invalid', 'Dates look like 2026-10-12 or 2026-10-12T15:00.');
-      }
+    if (patch.due !== undefined && patch.due !== task.due) {
+      if (patch.due) task.due = patch.due;
+      else delete task.due;
       delete task.dueAlertedAt;
       delete task.overdueAlertedAt;
     }
@@ -313,8 +413,21 @@ export class Engine {
   dismissTask(id: string): void {
     const task = this.requireOpen(id);
     task.status = 'dismissed';
+    for (const p of this.state.proposals) {
+      if (p.taskId === id && p.status === 'pending') p.status = 'expired';
+    }
     this.log('task', `Dismissed “${task.title}”`);
     this.commit();
+  }
+
+  restoreTask(id: string): Task {
+    const task = this.state.tasks.find((t) => t.id === id);
+    if (!task) throw new EngineError('not-found', 'That task no longer exists.');
+    if (task.status !== 'dismissed') throw new EngineError('invalid', 'Only dismissed tasks can be restored.');
+    task.status = 'open';
+    this.log('task', `Restored “${task.title}”`);
+    this.commit();
+    return task;
   }
 
   completeTask(id: string, options: CompletionOptions = {}): CompletionResult {
@@ -382,6 +495,7 @@ export class Engine {
     this.endWork();
 
     const { autoCompleteAt, askAt } = this.state.settings;
+    const candidates = this.openTasks();
     const eventsById = new Map(fresh.map((e) => [e.id, e]));
     const usedTasks = new Set<string>();
     const usedEvents = new Set<string>();
@@ -395,14 +509,16 @@ export class Engine {
     let lastSource: ExternalEvent['source'] = fresh[0]!.source;
     for (const m of ranked) {
       const event = eventsById.get(m.eventId)!;
-      const task = this.openTasks().find((t) => t.id === m.taskId);
+      const task = candidates.find((t) => t.id === m.taskId && t.status === 'open');
       if (!task || usedTasks.has(task.id) || usedEvents.has(event.id) || m.confidence < askAt) continue;
+      const evidence = completionEvidence(event, task, candidates);
+      if (evidence === 'conflict') continue;
       usedTasks.add(task.id);
       usedEvents.add(event.id);
       const label = eventLabel(event);
       const pct = `${Math.round(m.confidence * 100)}% sure`;
 
-      if (m.confidence >= autoCompleteAt) {
+      if (evidence === 'exact' && m.confidence >= autoCompleteAt) {
         autoCount++;
         lastSource = event.source;
         const opts: CompletionOptions = { by: 'integration', eventId: event.id, eventLabel: label };
@@ -535,6 +651,7 @@ export class Engine {
 
   /** Call about once a minute: fires deadline, overdue and streak-risk alerts and tidies old data. */
   tick(): void {
+    if (this.runtime.saveFailed) void this.retrySave();
     const now = this.now();
     const nowMs = now.getTime();
     const { timezone, streakReminderHour } = this.state.settings;
@@ -708,10 +825,24 @@ export class Engine {
   }
 
   private commit(): void {
-    this.writes = this.writes
-      .then(() => this.deps.storage.save(this.state))
-      .catch((error) => this.deps.onError?.(error));
+    this.enqueueSave();
     this.emit();
+  }
+
+  private enqueueSave(): void {
+    this.writes = this.writes.then(async () => {
+      try {
+        await this.deps.storage.save(this.state);
+        if (this.runtime.saveFailed) {
+          this.runtime.saveFailed = false;
+          this.emit();
+        }
+      } catch (error) {
+        this.runtime.saveFailed = true;
+        this.emit();
+        this.deps.onError?.(error);
+      }
+    });
   }
 
   private emit(): void {

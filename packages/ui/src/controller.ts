@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
-import type { IslandNotification, Mood, NotificationAction, Snapshot } from '@islet/core';
+import type { IslandNotification, Mood, NotePreview, NotificationAction, Snapshot } from '@islet/core';
 import type { IsletClient } from './client';
 import { desktop } from './desktop';
 import { reducedMotion } from './motion';
@@ -54,6 +54,8 @@ export function tabFor(n: IslandNotification): Tab {
 }
 
 export interface IslandController {
+  notePreview: NotePreview | null;
+  setNotePreview(preview: NotePreview | null): void;
   snapshot: Snapshot | null;
   mode: IslandMode;
   mood: Mood;
@@ -85,6 +87,7 @@ export function useIslandController(client: IsletClient): IslandController {
   const [current, setCurrent] = useState<IslandNotification | null>(null);
   const [busyLabel, setBusyLabel] = useState<string | null>(null);
   const [panelOpen, setPanelOpen] = useState(false);
+  const [notePreview, setNotePreview] = useState<NotePreview | null>(null);
   const [tab, setTab] = useState<Tab>('tasks');
   const [hover, setHover] = useState(false);
   const [online, setOnline] = useState(true);
@@ -109,8 +112,12 @@ export function useIslandController(client: IsletClient): IslandController {
   // Dragging a file onto the island. While it runs, the island belongs to it: messages wait, and so do their sounds.
   const drop = useFileDrop(client, {
     settings: () => snapshotRef.current?.state.settings,
-    onFinished: (found) => {
-      if (found !== null && panelOpenRef.current) setTab('tasks');
+    reviewPending: Boolean(notePreview),
+    onFinished: (preview) => {
+      if (preview) {
+        setNotePreview(preview);
+        openPanel('notes');
+      }
     },
   });
   const dropActive = drop.phase !== 'idle';
@@ -240,7 +247,7 @@ export function useIslandController(client: IsletClient): IslandController {
   // Quiet for a while: doze off, then (if asked to) slide away. Anything happening or any hover wakes it.
   const idleMode = snapshot?.state.settings.idle ?? 'stay';
   const idleSeconds = snapshot?.state.settings.idleSeconds ?? 30;
-  const engaged = Boolean(current || busyLabel || panelOpen || hover || error || dropActive);
+  const engaged = Boolean(current || busyLabel || panelOpen || hover || error || dropActive || snapshot?.runtime.saveFailed);
   useEffect(() => {
     if (engaged || idleMode === 'stay') {
       setIdle('awake');
@@ -302,6 +309,8 @@ export function useIslandController(client: IsletClient): IslandController {
             : 'idle';
 
   return {
+    notePreview,
+    setNotePreview,
     snapshot,
     mode,
     mood,

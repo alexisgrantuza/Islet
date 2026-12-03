@@ -1,5 +1,6 @@
 import type { ActionId, EngineEvent, NewTaskInput, Scenario, Settings, Snapshot, TaskPatch } from '@islet/core';
 import type { ClientEvent, ConfigPatch, ConfigStatus, IsletClient } from './client';
+import type { NoteInput, NotePreview, NoteSelection } from '@islet/core';
 
 interface StateResponse {
   snapshot: Snapshot;
@@ -32,13 +33,33 @@ export class HttpClient implements IsletClient {
     return this.current;
   }
 
+  retrySave(): Promise<void> {
+    return this.mutate('POST', '/api/save/retry');
+  }
+
+  finishWelcome(name: string, complete: boolean): Promise<void> {
+    return this.mutate('POST', '/api/welcome', { name, complete });
+  }
+
   subscribe(listener: (event: ClientEvent) => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
   }
 
-  async addNote(input: { title?: string; text: string; source?: 'paste' | 'file'; fileName?: string }): Promise<void> {
+  async addNote(input: NoteInput): Promise<void> {
     await this.mutate('POST', '/api/notes', input);
+  }
+
+  previewNote(input: NoteInput): Promise<NotePreview> {
+    return this.request<NotePreview>('POST', '/api/notes/preview', input);
+  }
+
+  confirmNote(id: string, tasks: NoteSelection[]): Promise<void> {
+    return this.mutate('POST', '/api/notes/confirm', { id, tasks });
+  }
+
+  async cancelNote(id: string): Promise<void> {
+    await this.request('POST', '/api/notes/cancel', { id });
   }
 
   addTask(input: NewTaskInput): Promise<void> {
@@ -59,6 +80,10 @@ export class HttpClient implements IsletClient {
 
   dismissTask(id: string): Promise<void> {
     return this.mutate('POST', `/api/tasks/${encodeURIComponent(id)}/dismiss`);
+  }
+
+  restoreTask(id: string): Promise<void> {
+    return this.mutate('POST', `/api/tasks/${encodeURIComponent(id)}/restore`);
   }
 
   resolveProposal(id: string, accept: boolean): Promise<void> {

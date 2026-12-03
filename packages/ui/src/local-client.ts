@@ -1,6 +1,7 @@
 import { Engine, HeuristicAgent, MemoryStorage, runScenario, seedDemoState } from '@islet/core';
 import type { ActionId, NewTaskInput, Scenario, Settings, Snapshot, TaskPatch } from '@islet/core';
 import type { ClientEvent, ConfigPatch, ConfigStatus, IsletClient } from './client';
+import type { NoteInput, NotePreview, NoteSelection } from '@islet/core';
 
 /** Runs the whole engine inside the page with sample data, so the experience can be tried without installing anything. */
 export class LocalClient implements IsletClient {
@@ -34,13 +35,33 @@ export class LocalClient implements IsletClient {
     return this.current ?? this.engine.snapshot();
   }
 
+  retrySave(): Promise<void> {
+    return this.engine.retrySave();
+  }
+
+  async finishWelcome(name: string, complete: boolean): Promise<void> {
+    this.engine.finishWelcome(name, complete);
+  }
+
   subscribe(listener: (event: ClientEvent) => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
   }
 
-  async addNote(input: { title?: string; text: string; source?: 'paste' | 'file'; fileName?: string }): Promise<void> {
+  async addNote(input: NoteInput): Promise<void> {
     await this.engine.addNote(input);
+  }
+
+  previewNote(input: NoteInput): Promise<NotePreview> {
+    return this.engine.previewNote(input);
+  }
+
+  async confirmNote(id: string, tasks: NoteSelection[]): Promise<void> {
+    this.engine.confirmNote(id, tasks);
+  }
+
+  async cancelNote(id: string): Promise<void> {
+    this.engine.cancelNote(id);
   }
 
   async addTask(input: NewTaskInput): Promise<void> {
@@ -61,6 +82,10 @@ export class LocalClient implements IsletClient {
 
   async dismissTask(id: string): Promise<void> {
     this.engine.dismissTask(id);
+  }
+
+  async restoreTask(id: string): Promise<void> {
+    this.engine.restoreTask(id);
   }
 
   async resolveProposal(id: string, accept: boolean): Promise<void> {

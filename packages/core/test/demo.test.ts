@@ -50,11 +50,14 @@ describe('demo scenarios', () => {
     expect(notifications.at(-1)).toMatchObject({ kind: 'completion-proposal' });
   });
 
-  it('finishes the call task when the meeting ends', async () => {
+  it('waits for confirmation before finishing a call when the meeting ends', async () => {
     const { engine, notifications } = await demo();
     await runScenario(engine, 'meeting-ended', NOW);
     expect(notifications.at(-1)!.text).toContain('Proposal sync with Dana');
-    expect(notifications.at(-1)!.kind).toBe('task-completed');
+    expect(notifications.at(-1)!.kind).toBe('completion-proposal');
+    expect(engine.snapshot().state.tasks.find((t) => t.title.includes('Call with Dana'))?.status).toBe('open');
+    engine.act(notifications.at(-1)!.id, 'accept');
+    expect(engine.snapshot().state.tasks.find((t) => t.title.includes('Call with Dana'))?.status).toBe('done');
   });
 
   it('raises a deadline alert, a streak nudge and a degraded notice', async () => {

@@ -113,6 +113,7 @@ try {
   await page.waitForSelector('.cluster[data-mode="panel"]');
 
   // --- use the app
+  await page.getByRole('button', { name: 'Skip tour' }).click();
   await page.getByLabel('Add a task').fill('Call Dana tomorrow at 3pm');
   await page.keyboard.press('Enter');
   await page.waitForSelector('.task:has-text("Call Dana")');
@@ -149,6 +150,8 @@ try {
   await page.waitForSelector('.cluster[data-drop="done"]', { timeout: 12_000 });
   assert.match((await page.locator('.drop-result strong').textContent()) ?? '', /2 tasks found/);
   await page.waitForSelector('.cluster[data-mode="panel"]', { timeout: 6000 });
+  await page.locator('.note-review button[type=submit]').click();
+  await page.getByRole('tab', { name: /Tasks/ }).click();
   await page.waitForSelector('.task:has-text("Wire up the drop test")', { timeout: 4000 });
   console.log('ok  a dropped file is swallowed, read, and its tasks land in the open panel');
 
@@ -212,6 +215,8 @@ try {
     await page.waitForSelector('.cluster[data-drop="done"]', { timeout: 12_000 });
     await page.waitForSelector('.islets[data-state="off"]', { state: 'attached', timeout: 4000 });
     assert.match((await page.locator('.drop-result strong').textContent()) ?? '', /2 tasks found/);
+    await page.locator('.note-review button[type=submit]').click();
+    await page.getByRole('tab', { name: /Tasks/ }).click();
     await page.waitForSelector('.task:has-text("Send the icons to Priya")', { timeout: 6000 });
     console.log('ok  with a slow model the islets play inside the window, take no clicks, and go home when the tasks arrive');
   } finally {

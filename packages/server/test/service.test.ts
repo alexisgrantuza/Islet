@@ -126,6 +126,38 @@ describe('static interface', () => {
 });
 
 describe('API', () => {
+  it('previews, validates and confirms a review only once over HTTP', async () => {
+    const { service } = await boot();
+    const call = client(service);
+    const result = await call('POST', '/api/notes/preview', { text: '- [ ] Call Dana tomorrow\n- [ ] Book the room' });
+    expect(result.status).toBe(200);
+    const { id, tasks } = result.json;
+    expect(tasks).toHaveLength(2);
+    expect(service.engine.snapshot().state.notes).toEqual([]);
+    for (const invalid of [null, [null], [{}], [{ index: 0, effort: 'XL' }], [{ index: 0, due: 'Monday' }]]) {
+      expect((await call('POST', '/api/notes/confirm', { id, tasks: invalid })).status).toBe(400);
+    }
+    const review = { id, tasks: [{ index: 0, title: 'Chat with Dana', due: null, priority: 'high' }] };
+    const saved = await call('POST', '/api/notes/confirm', review);
+    expect(saved.status).toBe(200);
+    expect(saved.json.snapshot.state.tasks).toMatchObject([{ title: 'Chat with Dana', priority: 'high', origin: 'note' }]);
+    expect(saved.json.snapshot.state.tasks[0].due).toBeUndefined();
+    expect((await call('POST', '/api/notes/confirm', review)).status).toBe(404);
+    expect(service.engine.snapshot().state.notes).toHaveLength(1);
+  });
+
+  it('cancels a preview without saving any notes or tasks over HTTP', async () => {
+    const { service } = await boot();
+    const call = client(service);
+    const result = await call('POST', '/api/notes/preview', { text: '- [ ] Call Dana' });
+    expect(result.status).toBe(200);
+    const { id } = result.json;
+    expect((await call('POST', '/api/notes/cancel', { id })).status).toBe(200);
+    expect((await call('POST', '/api/notes/confirm', { id, tasks: [{ index: 0 }] })).status).toBe(404);
+    expect(service.engine.snapshot().state.notes).toEqual([]);
+    expect(service.engine.snapshot().state.tasks).toEqual([]);
+  });
+
   it('turns a note into tasks, and a task into XP', async () => {
     const { service } = await boot();
     const call = client(service);
@@ -142,6 +174,12 @@ describe('API', () => {
     expect(undone.json.snapshot.state.progress.xp).toBe(0);
     const gone = await call('POST', `/api/tasks/${id}/dismiss`);
     expect(gone.json.snapshot.state.tasks.find((t: any) => t.id === id).status).toBe('dismissed');
+    const restored = await call('POST', `/api/tasks/${id}/restore`);
+    expect(restored.status).toBe(200);
+    expect(restored.json.snapshot.state.tasks).toEqual(undone.json.snapshot.state.tasks);
+    expect(restored.json.snapshot.state.progress).toEqual(undone.json.snapshot.state.progress);
+    await call('POST', `/api/tasks/${id}/complete`);
+    expect((await call('POST', `/api/tasks/${id}/restore`)).status).toBe(400);
   });
 
   it('adds and edits tasks', async () => {

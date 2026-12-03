@@ -148,16 +148,17 @@ export function Island({ c, client }: { c: IslandController; client: IsletClient
 function Pill({ c, inert }: { c: IslandController; inert: boolean }) {
   const d = c.snapshot?.derived;
   const asleep = c.snapshot?.state.settings.focusMode;
+  const unsaved = c.snapshot?.runtime.saveFailed;
   return (
     <button
       type="button"
       class="view view-collapsed pill"
       onClick={c.togglePanel}
-      aria-label={`Open Islet. Level ${d?.level ?? 1}${d && d.streakDays > 0 ? `, ${d.streakDays} day streak` : ''}`}
+      aria-label={unsaved ? 'Open Islet. Unsaved changes' : `Open Islet. Level ${d?.level ?? 1}${d && d.streakDays > 0 ? `, ${d.streakDays} day streak` : ''}`}
       aria-expanded={c.panelOpen}
       inert={inert}
     >
-      <span class="pill-level">{asleep ? 'Focus' : `Lv ${d?.level ?? 1}`}</span>
+      <span class="pill-level" data-unsaved={unsaved || undefined}>{unsaved ? 'Unsaved' : asleep ? 'Focus' : `Lv ${d?.level ?? 1}`}</span>
       {c.unread > 0 && (
         <span class="pill-unread" aria-label={`${c.unread} missed`}>
           {c.unread > 9 ? '9+' : c.unread}

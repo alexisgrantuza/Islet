@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import type { Settings } from '@islet/core';
+import type { NotePreview, Settings } from '@islet/core';
 import type { IsletClient } from './client';
 import { arcPoint, followOffset, gapeFor, lookVector, probeDrag, resultLine, stepProgress, ticksBetween, titleFromName, validateFile } from './drop';
 import type { DragProbe } from './drop';
@@ -57,8 +57,9 @@ const ERROR_MS = 2800;
 export interface FileDropOptions {
   /** The current settings, read when a sound is about to play. */
   settings: () => Settings | undefined;
-  /** Called once the card has closed again. `found` is null when the file could not be used. */
-  onFinished?: (found: number | null) => void;
+  reviewPending: boolean;
+  /** Called once the card has closed again. A null preview leaves any existing review alone. */
+  onFinished: (preview: NotePreview | null) => void;
 }
 
 export function useFileDrop(client: IsletClient, options: FileDropOptions): DropState {
@@ -108,12 +109,12 @@ export function useFileDrop(client: IsletClient, options: FileDropOptions): Drop
       return { x: cx + dx, y: top + OVER_Y + MOUTH_BELOW_CENTRE * OVER_SCALE };
     };
 
-    const finish = (found: number | null) => {
+    const finish = (preview: NotePreview | null) => {
       stopWatching();
       patch({ ...IDLE });
       root()?.removeAttribute('data-near');
       vars({ '--gape': '0', '--look-x': '0', '--look-y': '0', '--drop-x': '0px', '--drop-progress': '0' });
-      opts.current.onFinished?.(found);
+      opts.current.onFinished(preview);
     };
 
     const begin = (probe: DragProbe) => {
@@ -208,6 +209,10 @@ export function useFileDrop(client: IsletClient, options: FileDropOptions): Drop
         finish(null);
         return;
       }
+      if (opts.current.reviewPending || clientRef.current.snapshot()?.runtime.agentBusy) {
+        void refuse(file.name, 'Finish your current review in Notes before dropping another file.');
+        return;
+      }
       const verdict = validateFile(file);
       if (!verdict.ok) void refuse(file.name, verdict.reason);
       else void swallow(file, point);
@@ -230,19 +235,13 @@ export function useFileDrop(client: IsletClient, options: FileDropOptions): Drop
 
       // The real work starts now and runs while the animation plays.
       let finished = false;
-      let failure: Error | null = null;
-      void (async () => {
-        const text = await file.text();
-        await clientRef.current.addNote({ title: titleFromName(file.name), text, source: 'file', fileName: file.name });
-      })().then(
-        () => {
-          finished = true;
-        },
-        (error: unknown) => {
-          failure = error instanceof Error ? error : new Error(String(error));
-          finished = true;
-        },
-      );
+      const reading = file.text()
+        .then((text) => clientRef.current.previewNote({ title: titleFromName(file.name), text, source: 'file', fileName: file.name }))
+        .then(
+          (preview) => ({ preview }),
+          (error: unknown) => ({ error: error instanceof Error ? error : new Error(String(error)) }),
+        )
+        .finally(() => { finished = true; });
 
       const el = root();
       const fx = el?.querySelector<HTMLElement>('.mascot-slot .mascot-fx');
@@ -304,17 +303,17 @@ export function useFileDrop(client: IsletClient, options: FileDropOptions): Drop
       });
       if (!alive()) return;
 
-      if (failure) {
-        patch({ phase: 'error', message: friendly(failure) });
+      const result = await reading;
+      if ('error' in result) {
+        patch({ phase: 'error', message: friendly(result.error) });
         sound('alert');
         if (await wait(ERROR_MS, mine)) finish(null);
         return;
       }
-      const note = clientRef.current.snapshot()?.state.notes[0];
-      const found = note?.taskIds.length ?? 0;
-      patch({ phase: 'done', percent: 100, message: resultLine(found, note?.duplicates ?? 0) });
+      const { preview } = result;
+      patch({ phase: 'done', percent: 100, message: resultLine(preview.tasks.length, preview.duplicates) });
       sound('done');
-      if (await wait(DONE_MS, mine)) finish(found);
+      if (await wait(DONE_MS, mine)) finish(preview);
     };
 
     window.addEventListener('dragenter', onEnter);

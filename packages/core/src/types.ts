@@ -2,6 +2,7 @@ export type Effort = 'S' | 'M' | 'L';
 export type Priority = 'low' | 'normal' | 'high';
 export type TaskStatus = 'open' | 'done' | 'dismissed';
 export type TaskOrigin = 'manual' | 'note';
+export const TOUR_TASK = 'Take a tour of Islet';
 export type CompletedBy = 'user' | 'integration';
 /** `claude` is Anthropic's API; `llm` is any OpenAI-compatible endpoint, hosted or local. */
 export type AgentName = 'claude' | 'llm' | 'offline';
@@ -180,6 +181,7 @@ export interface IntegrationStatus {
 
 export interface AppState {
   version: 1;
+  welcome: { name: string; status: 'new' | 'skipped' | 'completed' };
   tasks: Task[];
   notes: Note[];
   proposals: CompletionProposal[];
@@ -212,6 +214,8 @@ export interface Derived {
 }
 
 export interface Runtime {
+  /** The latest write failed. Changes are still in memory. */
+  saveFailed?: boolean;
   agentBusy: boolean;
   agentLabel?: string;
   agentMode: AgentName;

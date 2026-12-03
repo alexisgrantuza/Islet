@@ -1,10 +1,11 @@
 import type { Effort, ExternalEvent, Priority } from '../types';
+import { completionEvidence } from './completion';
 import { parseDue } from './due';
 import {
   capitalize,
   contentTokens,
   extractLinks,
-  linkKey,
+  githubReference,
   normalizeTitle,
   sharedTokens,
   similarity,
@@ -124,8 +125,8 @@ function stripMarkdown(s: string): string {
 function shortenUrls(s: string): string {
   return s.replace(/https?:\/\/[^\s<>()[\]"']+/gi, (url) => {
     const clean = url.replace(/[.,;:!?]+$/, '');
-    const gh = /github\.com\/([^/]+)\/([^/]+)\/(?:pull|issues)\/(\d+)/i.exec(clean);
-    if (gh) return `${gh[1]}/${gh[2]}#${gh[3]}${url.slice(clean.length)}`;
+    const gh = githubReference(clean);
+    if (gh) return `${gh.repo}#${gh.number}${url.slice(clean.length)}`;
     try {
       return `${new URL(clean).hostname.replace(/^www\./, '')}${url.slice(clean.length)}`;
     } catch {
@@ -322,26 +323,24 @@ function clamp(n: number, lo: number, hi: number): number {
   return Math.min(hi, Math.max(lo, n));
 }
 
-function eventLinkKeys(e: ExternalEvent): string[] {
-  const keys: string[] = [];
-  if (e.repo && e.number !== undefined) keys.push(linkKey(`${e.repo}#${e.number}`));
-  if (e.url) keys.push(linkKey(e.url));
-  return keys;
-}
-
-function kindNoun(e: ExternalEvent): string {
-  return e.kind === 'pr_merged' ? 'PR' : e.kind === 'issue_closed' ? 'issue' : 'event';
-}
-
-export function scoreEventForTask(event: ExternalEvent, task: MatchableTask): { confidence: number; rationale: string } | undefined {
-  const haystack = `${task.title} ${task.details ?? ''}`;
-  const taskKeys = new Set([...task.links, ...extractLinks(haystack)].map(linkKey));
-  if (eventLinkKeys(event).some((k) => taskKeys.has(k))) {
-    return { confidence: 0.98, rationale: `The task links to this ${kindNoun(event)}.` };
-  }
-
-  if (event.number !== undefined && new RegExp(`(?:^|[^\\w/])#${event.number}\\b`).test(haystack)) {
-    return { confidence: 0.9, rationale: `The task mentions #${event.number}.` };
+export function scoreEventForTask(
+  event: ExternalEvent,
+  task: MatchableTask,
+  openTasks: MatchableTask[] = [],
+): { confidence: number; rationale: string } | undefined {
+  switch (completionEvidence(event, task, openTasks)) {
+    case 'conflict':
+      return undefined;
+    case 'exact':
+      return { confidence: 0.98, rationale: `The task links to this ${event.kind === 'pr_merged' ? 'PR' : 'issue'}.` };
+    case 'multiple-links':
+      return { confidence: 0.84, rationale: 'The task refers to several GitHub items.' };
+    case 'multiple-tasks':
+      return { confidence: 0.84, rationale: 'Several open tasks link to this GitHub item.' };
+    case 'meeting-link':
+      return { confidence: 0.8, rationale: 'The task links to this meeting.' };
+    case 'number':
+      return { confidence: 0.8, rationale: 'The number matches, but the repository is unclear.' };
   }
 
   const taskTokens = contentTokens(task.title);
@@ -354,7 +353,7 @@ export function scoreEventForTask(event: ExternalEvent, task: MatchableTask): { 
   if (event.kind === 'pr_merged' && /\b(fix|implement|ship|merge|pr|pull request|release|deploy|add|build|refactor|migrate|upgrade)\b/i.test(task.title)) {
     confidence += 0.05;
   }
-  confidence = clamp(confidence, 0, 0.97);
+  confidence = clamp(confidence, 0, 0.79);
   if (confidence < 0.4) return undefined;
 
   const shared = sharedTokens(taskTokens, eventTokens);
@@ -365,7 +364,7 @@ export function matchCompletionsHeuristic(input: MatchInput): CompletionMatch[] 
   const scored: CompletionMatch[] = [];
   for (const event of input.events) {
     for (const task of input.openTasks) {
-      const s = scoreEventForTask(event, task);
+      const s = scoreEventForTask(event, task, input.openTasks);
       if (s) scored.push({ taskId: task.id, eventId: event.id, ...s });
     }
   }

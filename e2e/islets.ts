@@ -80,7 +80,12 @@ try {
   };
   const islets = () => page.locator('.islets');
   const state = () => islets().getAttribute('data-state');
-  const settled = () => page.waitForFunction(() => !document.querySelector('.cluster')?.hasAttribute('data-drop'), null, { timeout: 40_000 });
+  const settled = async () => {
+    await page.waitForFunction(() => !document.querySelector('.cluster')?.hasAttribute('data-drop'), null, { timeout: 40_000 });
+    await page.locator('.note-review button[type=submit]').click();
+    await page.locator('.note-review').waitFor({ state: 'hidden' });
+    await page.keyboard.press('Escape');
+  };
   /** The messages the earlier reads left behind take their turn on the island; dismiss them until the pill is free to click. */
   const quiet = async () => {
     for (let i = 0; i < 40; i++) {
@@ -305,6 +310,7 @@ try {
   await page.waitForFunction(() => document.querySelector('.islets')?.getAttribute('data-state') === 'off', null, { timeout: 12_000 });
   console.log('ok  a note read from the Notes tab brings them out at the foot of the open panel too');
   await page.waitForTimeout(500);
+  await page.locator('.note-review').getByRole('button', { name: 'Cancel' }).click();
   await page.locator('[aria-label="Close"]').click();
   await page.waitForSelector('.cluster[data-mode="collapsed"]');
   await page.setViewportSize({ width: 1280, height: 420 });

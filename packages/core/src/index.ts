@@ -10,6 +10,7 @@ export { FallbackAgent } from './agent/fallback';
 export type { FallbackOptions } from './agent/fallback';
 export { linkKey, extractLinks } from './agent/text';
 export { Engine, EngineError } from './engine';
+export type { NoteInput, NotePreview, NoteSelection } from './engine';
 export type { EngineDeps, NewTaskInput, TaskPatch, CompletionOptions, CompletionResult } from './engine';
 export { MemoryStorage, createInitialState, defaultSettings, hydrateState } from './storage';
 export type { Storage } from './storage';

@@ -1,36 +1,39 @@
 import { useRef, useState } from 'preact/hooks';
 import { MAX_NOTE_CHARS } from '@islet/core';
-import type { Note, Snapshot } from '@islet/core';
+import type { Note, NotePreview, Snapshot } from '@islet/core';
+import { validateFile } from '../../drop';
 import { relativeTime } from '../../format';
 import { SAMPLE_NOTES } from '../../samples';
 import { NoteIcon, UploadIcon, XIcon } from '../icons';
 import type { TabProps } from './types';
-
-const MAX_FILE_BYTES = 1_000_000;
-const TEXT_FILE = /\.(txt|md|markdown|text|csv|log)$/i;
+import { NoteReview } from './NoteReview';
 
 function foundLine(note: Note, snapshot: Snapshot): string {
   const titles = note.taskIds.map((id) => snapshot.state.tasks.find((t) => t.id === id)?.title).filter((t): t is string => Boolean(t));
-  if (titles.length === 0) return note.taskIds.length === 0 ? 'No tasks found in this note.' : note.preview.replace(/\s+/g, ' ').slice(0, 140);
+  if (titles.length === 0) return note.preview.replace(/\s+/g, ' ').slice(0, 140);
   const extra = note.taskIds.length - 2;
   return `${titles.slice(0, 2).join(' · ')}${extra > 0 ? ` · +${extra} more` : ''}`;
 }
 
-export function NotesTab({ snapshot, client, report }: TabProps) {
+interface NotesTabProps extends TabProps {
+  preview: NotePreview | null;
+  setPreview: (preview: NotePreview | null) => void;
+}
+
+export function NotesTab({ snapshot, client, report, preview, setPreview }: NotesTabProps) {
   const [title, setTitle] = useState('');
   const [text, setText] = useState('');
   const [fileName, setFileName] = useState<string | undefined>();
   const [sending, setSending] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
+  const composedId = useRef<string | null>(null);
   const busy = sending || snapshot.runtime.agentBusy;
   const mode = snapshot.runtime.agentMode;
   const smart = mode !== 'offline';
 
   async function loadFile(file: File) {
-    if (file.size > MAX_FILE_BYTES) return report(new Error('That file is over 1 MB. Paste the relevant part instead.'));
-    if (!TEXT_FILE.test(file.name) && !file.type.startsWith('text/')) {
-      return report(new Error('Only text files work for now (.txt or .md). For other formats, paste the text.'));
-    }
+    const verdict = validateFile(file);
+    if (!verdict.ok) return report(new Error(verdict.reason));
     setText(await file.text());
     setFileName(file.name);
     setTitle('');
@@ -56,18 +59,31 @@ export function NotesTab({ snapshot, client, report }: TabProps) {
     if (!text.trim() || busy) return;
     setSending(true);
     try {
-      await client.addNote({
+      const next = await client.previewNote({
         ...(title.trim() ? { title: title.trim() } : {}),
         text,
         source: fileName ? 'file' : 'paste',
         ...(fileName ? { fileName } : {}),
       });
-      clear();
+      composedId.current = next.id;
+      setPreview(next);
     } catch (error) {
       report(error);
     } finally {
       setSending(false);
     }
+  }
+
+  if (preview) {
+    return (
+      <NoteReview key={preview.id} preview={preview} snapshot={snapshot} client={client} report={report}
+        onClose={(saved) => {
+          // A dropped file can be reviewed while an unrelated draft is in the composer.
+          if (saved && composedId.current === preview.id) clear();
+          composedId.current = null;
+          setPreview(null);
+        }} />
+    );
   }
 
   return (
@@ -76,7 +92,7 @@ export function NotesTab({ snapshot, client, report }: TabProps) {
         <div class="samples" role="group" aria-label="Sample notes">
           <span>Try a sample</span>
           {SAMPLE_NOTES.map((sample) => (
-            <button key={sample.id} type="button" class="chip-btn" onClick={() => useSample(sample.id)}>
+            <button key={sample.id} type="button" class="chip-btn" disabled={sending} onClick={() => useSample(sample.id)}>
               {sample.label}
             </button>
           ))}
@@ -84,6 +100,7 @@ export function NotesTab({ snapshot, client, report }: TabProps) {
         <input
           type="text"
           class="composer-title"
+          disabled={sending}
           value={title}
           onInput={(e) => setTitle((e.target as HTMLInputElement).value)}
           placeholder="Title (optional)"
@@ -91,6 +108,7 @@ export function NotesTab({ snapshot, client, report }: TabProps) {
           maxLength={80}
         />
         <textarea
+          disabled={sending}
           value={text}
           onInput={(e) => setText((e.target as HTMLTextAreaElement).value)}
           placeholder={'Paste meeting notes, a brain dump or a checklist…\n\n- Dana to send the contract by Friday\n- [ ] Prepare the kickoff deck'}
@@ -101,7 +119,7 @@ export function NotesTab({ snapshot, client, report }: TabProps) {
         {fileName && (
           <div class="file-chip">
             <NoteIcon size={13} /> {fileName}
-            <button type="button" class="icon-btn ghost" aria-label="Remove file" onClick={clear}>
+            <button type="button" class="icon-btn ghost" aria-label="Remove file" disabled={sending} onClick={clear}>
               <XIcon size={12} />
             </button>
           </div>
@@ -117,7 +135,7 @@ export function NotesTab({ snapshot, client, report }: TabProps) {
               if (file) loadFile(file).catch(report);
             }}
           />
-          <button type="button" class="btn btn-ghost" onClick={() => fileInput.current?.click()}>
+          <button type="button" class="btn btn-ghost" disabled={sending} onClick={() => fileInput.current?.click()}>
             <UploadIcon size={14} /> Choose file
           </button>
           <span class="agent-line" title={smart ? (mode === 'claude' ? 'Notes are sent to Claude for reading.' : 'Notes are sent to the model you connected in Settings.') : 'Connect a model in Settings for smarter reading.'}>
@@ -127,7 +145,7 @@ export function NotesTab({ snapshot, client, report }: TabProps) {
             {busy ? 'Reading…' : 'Extract tasks'}
           </button>
         </div>
-        <p class="muted-note drop-tip">Tip: drag a .txt or .md file onto the island, from anywhere, and it is read right away.</p>
+        <p class="muted-note drop-tip">You can also drop a .txt or .md file onto the island. Review the tasks before saving.</p>
       </form>
 
       {snapshot.state.notes.length > 0 && (

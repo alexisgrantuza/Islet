@@ -9,7 +9,9 @@ import { fileURLToPath } from 'node:url';
 
 if (process.platform !== 'win32') throw new Error('Build the Windows landing-page download on Windows.');
 const root = fileURLToPath(new URL('../', import.meta.url));
-const output = join(root, 'landing', 'dist');
+// Beta artifacts stay separate from the published Vercel site and the tracked download.
+const beta = process.argv.includes('--beta');
+const output = beta ? join(root, 'dist', 'beta') : join(root, 'landing', 'dist');
 const download = join(output, 'downloads', 'islet-windows-x64.zip');
 const npmCli = process.env.npm_execpath ?? join(dirname(process.execPath), 'node_modules', 'npm', 'bin', 'npm-cli.js');
 const json = async path => JSON.parse(await readFile(path, 'utf8'));
@@ -33,6 +35,7 @@ async function addLicenses(notices) {
 }
 
 const desktop = await json(join(root, 'packages/desktop/package.json'));
+if (beta) desktop.version = '0.2.0-beta.1';
 const runtimeDir = join(root, 'node_modules/electron');
 const { version: runtime } = await json(join(runtimeDir, 'package.json'));
 const filename = `electron-v${runtime}-win32-x64.zip`;
@@ -59,7 +62,7 @@ try {
   const release = `using System.Reflection;
 [assembly: AssemblyTitle("Islet Setup")]
 [assembly: AssemblyProduct("Islet")]
-[assembly: AssemblyVersion(${JSON.stringify(desktop.version)})]
+[assembly: AssemblyVersion(${JSON.stringify(desktop.version.split('-')[0])})]
 internal static class Release {
     public const string Version = ${JSON.stringify(desktop.version)};
     public const string Runtime = ${JSON.stringify(runtime)};
@@ -80,6 +83,9 @@ internal static class Release {
 
   await writeFile(join(bundle, 'Read me.txt'), [
     `Islet ${desktop.version} for Windows x64`, '',
+    ...(beta ? ['Preview build for testing. This installer is unsigned.',
+      'Quit any other Islet build and back up your Islet data folder before switching builds.',
+      'This beta uses the same local profile and Start menu shortcut as the public version.', ''] : []),
     'Extract the ZIP, open Islet Setup.exe, and choose Install Islet.',
     `Setup downloads Electron ${runtime} from its official GitHub release and verifies its SHA-256 before installing.`,
     'An internet connection is required for setup. You do not need Node.js or administrator access.',

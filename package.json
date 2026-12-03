@@ -20,9 +20,11 @@
     "test": "vitest run",
     "e2e:demo": "npm run build -w @islet/ui && node e2e/shots.mjs",
     "e2e:server": "npm run build -w @islet/ui && tsx e2e/server-flow.ts",
+    "e2e:beta": "npm run build -w @islet/ui && tsx e2e/beta.ts",
     "e2e:desktop": "npm run build && tsx e2e/desktop.ts",
     "build:demo": "node scripts/build-demo.mjs",
     "build:landing-download": "node scripts/build-landing-download.mjs",
+    "build:beta": "node scripts/build-landing-download.mjs --beta",
     "e2e:idle": "npm run build && tsx e2e/idle.ts",
     "e2e:drop": "npm run build && tsx e2e/drop.ts",
     "e2e:islets": "npm run build && tsx e2e/islets.ts"

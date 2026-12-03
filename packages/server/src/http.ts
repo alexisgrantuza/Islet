@@ -6,6 +6,7 @@ import { extname, join, normalize, sep } from 'node:path';
 import { EngineError, IDLE_BEHAVIORS, MOTION_STYLES, SCENARIOS, runScenario } from '@islet/core';
 import type { ActionId, ConfigPatch, ConfigStatus, Effort, Engine, NewTaskInput, Priority, Scenario, Settings, TaskPatch } from '@islet/core';
 import { ConfigError } from './config';
+import type { NoteSelection } from '@islet/core';
 
 const MAX_BODY_BYTES = 1_000_000;
 const SSE_PING_MS = 20_000;
@@ -169,17 +170,60 @@ export function startHttpServer(options: HttpOptions & { port: number; host: str
     if (path === '/api/state' && method === 'GET') return send(res, 200, { snapshot: engine.snapshot(), dev });
     if (path === '/api/events' && method === 'GET') return stream(req, res);
 
-    if (path === '/api/notes' && method === 'POST') {
+    if (path === '/api/save/retry' && method === 'POST') {
+      await engine.retrySave();
+      return done();
+    }
+    if (path === '/api/welcome' && method === 'POST') {
+      const b = await readJson(req);
+      engine.finishWelcome(text(b.name, 'name', 24) ?? '', flag(b.complete, 'complete') ?? false);
+      return done();
+    }
+
+    if ((path === '/api/notes' || path === '/api/notes/preview') && method === 'POST') {
       const b = await readJson(req);
       const source = oneOf(b.source, 'source', ['paste', 'file'] as const);
       const title = text(b.title, 'title', 200);
       const fileName = text(b.fileName, 'fileName', 260);
-      await engine.addNote({
+      const input = {
         text: text(b.text, 'text', 400_000) ?? '',
         ...(title ? { title } : {}),
         ...(source ? { source } : {}),
         ...(fileName ? { fileName } : {}),
+      };
+      if (path === '/api/notes/preview') return send(res, 200, await engine.previewNote(input));
+      await engine.addNote(input);
+      return done();
+    }
+
+    if ((path === '/api/notes/confirm' || path === '/api/notes/cancel') && method === 'POST') {
+      const b = await readJson(req);
+      const id = text(b.id, 'id', 100);
+      if (!id) throw new HttpError(400, 'Choose a note to review.');
+      if (path === '/api/notes/cancel') {
+        engine.cancelNote(id);
+        return send(res, 200, { ok: true });
+      }
+      if (!Array.isArray(b.tasks)) throw new HttpError(400, 'Expected a list of selected tasks.');
+      const selections = b.tasks.map((item: unknown) => {
+        if (!item || typeof item !== 'object' || Array.isArray(item)) throw new HttpError(400, 'Expected a task selection.');
+        const row = item as Record<string, unknown>;
+        const index = num(row.index, 'index');
+        if (index === undefined) throw new HttpError(400, 'Each task needs its preview index.');
+        if (row.links !== undefined && (!Array.isArray(row.links) || row.links.some((link) => typeof link !== 'string' || link.length > 2000))) {
+          throw new HttpError(400, 'Expected a list of links.');
+        }
+        return define<NoteSelection>({
+          index,
+          title: text(row.title, 'title', 200),
+          details: nullableText(row.details, 'details', 2000),
+          due: nullableText(row.due, 'due', 20),
+          effort: oneOf(row.effort, 'effort', EFFORTS),
+          priority: oneOf(row.priority, 'priority', PRIORITIES),
+          links: row.links as string[] | undefined,
+        });
       });
+      engine.confirmNote(id, selections);
       return done();
     }
 
@@ -197,7 +241,7 @@ export function startHttpServer(options: HttpOptions & { port: number; host: str
       return done();
     }
 
-    const task = /^\/api\/tasks\/([^/]+)(?:\/(complete|reopen|dismiss))?$/.exec(path);
+    const task = /^\/api\/tasks\/([^/]+)(?:\/(complete|reopen|dismiss|restore))?$/.exec(path);
     if (task) {
       const id = decodeURIComponent(task[1]!);
       const verb = task[2];
@@ -216,6 +260,7 @@ export function startHttpServer(options: HttpOptions & { port: number; host: str
       if (verb && method === 'POST') {
         if (verb === 'complete') engine.completeTask(id, { by: 'user' });
         else if (verb === 'reopen') engine.reopenTask(id);
+        else if (verb === 'restore') engine.restoreTask(id);
         else engine.dismissTask(id);
         return done();
       }

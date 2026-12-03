@@ -42,7 +42,11 @@ await rm(vdir, { recursive: true, force: true });
 const browser = await launch();
 const problems: string[] = [];
 const created = Date.now();
-const context = await browser.newContext({ viewport: { width: 1280, height: 420 }, deviceScaleFactor: 2, recordVideo: { dir: vdir, size: { width: 1280, height: 420 } } });
+const record = process.env.ISLET_SKIP_VIDEO !== '1';
+const context = await browser.newContext({
+  viewport: { width: 1280, height: 420 }, deviceScaleFactor: 2,
+  ...(record ? { recordVideo: { dir: vdir, size: { width: 1280, height: 420 } } } : {}),
+});
 try {
   const page = await context.newPage();
   page.on('pageerror', (e) => problems.push(`pageerror: ${e}`));
@@ -119,6 +123,10 @@ try {
   assert.deepEqual(order, ['over', 'swallow', 'chew', 'reading', 'done'], `phases in order: ${order.join(' > ')}`);
   console.log(`ok  phases ran in order: ${order.join(' > ')}`);
 
+  assert.equal(service.engine.snapshot().state.notes.length, 0, 'the drop waits for review');
+  await page.locator('.note-review button[type=submit]').click();
+  await page.locator('.note-review').waitFor({ state: 'hidden' });
+  await page.keyboard.press('Escape');
   const state = (await (await call('GET', '/api/state')).json()) as any;
   const titles = state.snapshot.state.tasks.map((t: any) => t.title);
   assert.ok(titles.includes('Send the signed contract to Acme') && titles.length === 3, `the three tasks were created (${titles.join(', ')})`);
@@ -171,7 +179,7 @@ try {
 
 // Contact sheets from the video, around the successful drop.
 try {
-  const file = (await readdir(vdir)).find((f) => f.endsWith('.webm'));
+  const file = record && (await readdir(vdir)).find((f) => f.endsWith('.webm'));
   if (file) {
     const frames = join(vdir, 'frames');
     await mkdir(frames, { recursive: true });

@@ -79,20 +79,32 @@ const GH_REF_RE = /\b([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)#(\d+)\b/g;
 
 export function extractLinks(text: string): string[] {
   const links = new Set<string>();
-  for (const m of text.matchAll(URL_RE)) links.add(m[0].replace(/[.,;:!?]+$/, ''));
-  for (const m of text.matchAll(GH_REF_RE)) links.add(`${m[1]}#${m[2]}`);
+  // A URL path and fragment can look like owner/repo#123 even on an unrelated website.
+  const plainText = text.replace(URL_RE, (url) => {
+    links.add(url.replace(/[.,;:!?]+$/, ''));
+    return ' ';
+  });
+  for (const m of plainText.matchAll(GH_REF_RE)) links.add(`${m[1]}#${m[2]}`);
   return [...links];
 }
 
-const GH_URL_RE = /^https?:\/\/(?:www\.)?github\.com\/([^/]+)\/([^/]+)\/(?:pull|issues)\/(\d+)/i;
+const GH_URL_RE = /^https?:\/\/(?:www\.)?github\.com\/([\w.-]+\/[\w.-]+)\/(pull|issues)\/(\d+)(?=[/?#]|$)/i;
 const GH_SHORT_RE = /^([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)#(\d+)$/;
+
+export function githubReference(link: string) {
+  const url = GH_URL_RE.exec(link);
+  if (url) {
+    const kind = url[2]!.toLowerCase() === 'pull' ? 'pr_merged' : 'issue_closed';
+    return { repo: url[1]!.toLowerCase(), number: url[3]!, kind };
+  }
+  const short = GH_SHORT_RE.exec(link);
+  if (short) return { repo: short[1]!.toLowerCase(), number: short[2]!, kind: undefined };
+}
 
 /** Canonical identity for a link so a PR URL and `owner/repo#12` compare equal. */
 export function linkKey(link: string): string {
-  const url = GH_URL_RE.exec(link);
-  if (url) return `gh:${url[1]}/${url[2]}#${url[3]}`.toLowerCase();
-  const short = GH_SHORT_RE.exec(link);
-  if (short) return `gh:${short[1]}#${short[2]}`.toLowerCase();
+  const ref = githubReference(link);
+  if (ref) return `gh:${ref.repo}#${ref.number}`;
   return link.trim().toLowerCase().replace(/[?#].*$/, '').replace(/\/+$/, '');
 }
 
